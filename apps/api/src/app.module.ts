@@ -6,6 +6,8 @@ import { WorkspaceModule } from './workspace/workspace.module';
 import { HealthModule } from './health/health.module';
 import { QueueModule } from './queue/queue.module';
 import { CampaignModule } from './campaign/campaign.module';
+import { ResearchModule } from './research/research.module';
+import { AiProviderModule } from './ai-provider/ai-provider.module';
 
 @Module({
   imports: [
@@ -24,6 +26,8 @@ import { CampaignModule } from './campaign/campaign.module';
     HealthModule,
     QueueModule,
     CampaignModule,
+    ResearchModule,
+    AiProviderModule,
   ],
 })
 export class AppModule {}

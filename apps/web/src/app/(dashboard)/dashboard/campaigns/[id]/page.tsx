@@ -19,8 +19,64 @@ import {
   Calendar,
   BarChart3,
   Zap,
+  RefreshCw,
+  Filter,
+  TrendingUp,
+  Target,
 } from 'lucide-react';
 import Link from 'next/link';
+
+interface KeywordItem {
+  id: number;
+  keyword: string;
+  source: string;
+  intent: string | null;
+  relevanceScore: number | null;
+  opportunityScore: number | null;
+  isPrimary: boolean;
+  isQualified: boolean;
+  firstSeenAt: string;
+}
+
+interface KeywordStats {
+  total: number;
+  qualified: number;
+  runs: number;
+  bySource: { source: string; count: number }[];
+  byIntent: { intent: string | null; count: number }[];
+}
+
+interface ResearchRun {
+  id: number;
+  runType: string;
+  status: string;
+  startedAt: string;
+  completedAt: string | null;
+  keywordsFound: number | null;
+  keywordsQualified: number | null;
+  taskCount: number;
+}
+
+const SOURCE_LABELS: Record<string, string> = {
+  planner: 'Planner',
+  autocomplete: 'Autocomplete',
+  pin_content: 'Pin Research',
+  board: 'Board Discovery',
+  ai_generated: 'AI Expansion',
+  quality_matching: 'Quality',
+  manual: 'Manual',
+  extension: 'Extension',
+};
+
+const INTENT_COLORS: Record<string, string> = {
+  product: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
+  commercial: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+  informational: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+  inspirational: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
+  seasonal: 'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400',
+  audience: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400',
+  problem: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+};
 
 interface CampaignDetail {
   id: number;
@@ -335,11 +391,209 @@ export default function CampaignDetailPage() {
         </form>
       )}
 
-      {activeTab !== 'overview' && activeTab !== 'settings' && (
+      {activeTab === 'research' && <ResearchTab campaignId={Number(id)} />}
+
+      {activeTab !== 'overview' && activeTab !== 'settings' && activeTab !== 'research' && (
         <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-border">
           <p className="text-sm text-muted-foreground">
             {TABS.find((t) => t.key === activeTab)?.label} content will be added in a later phase
           </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ResearchTab({ campaignId }: { campaignId: number }) {
+  const queryClient = useQueryClient();
+  const [qualifiedFilter, setQualifiedFilter] = useState<boolean | undefined>(undefined);
+
+  const { data: stats } = useQuery<KeywordStats>({
+    queryKey: ['research-stats', campaignId],
+    queryFn: () => api.get(`/campaigns/${campaignId}/research/stats`),
+  });
+
+  const { data: keywords, isLoading: kwLoading } = useQuery<KeywordItem[]>({
+    queryKey: ['research-keywords', campaignId, qualifiedFilter],
+    queryFn: () => {
+      const params = qualifiedFilter !== undefined ? `?qualified=${qualifiedFilter}` : '';
+      return api.get(`/campaigns/${campaignId}/research/keywords${params}`);
+    },
+  });
+
+  const { data: runs } = useQuery<ResearchRun[]>({
+    queryKey: ['research-runs', campaignId],
+    queryFn: () => api.get(`/campaigns/${campaignId}/research/runs`),
+  });
+
+  const startResearch = useMutation({
+    mutationFn: (runType: string) =>
+      api.post(`/campaigns/${campaignId}/research`, { runType }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['research-runs', campaignId] });
+      queryClient.invalidateQueries({ queryKey: ['research-stats', campaignId] });
+      queryClient.invalidateQueries({ queryKey: ['research-keywords', campaignId] });
+      queryClient.invalidateQueries({ queryKey: ['campaign', String(campaignId)] });
+    },
+  });
+
+  const isRunning = runs?.some((r) => r.status === 'running');
+
+  return (
+    <div className="space-y-6">
+      {/* Stats + Action Bar */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-6">
+          <div className="flex items-center gap-2">
+            <Target className="h-4 w-4 text-muted-foreground" />
+            <span className="text-sm">
+              <span className="font-semibold">{stats?.qualified ?? 0}</span>
+              <span className="text-muted-foreground"> / {stats?.total ?? 0} qualified</span>
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <TrendingUp className="h-4 w-4 text-muted-foreground" />
+            <span className="text-sm">
+              <span className="font-semibold">{stats?.runs ?? 0}</span>
+              <span className="text-muted-foreground"> runs</span>
+            </span>
+          </div>
+        </div>
+
+        <button
+          onClick={() => startResearch.mutate('full')}
+          disabled={startResearch.isPending || isRunning}
+          className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+        >
+          <RefreshCw className={`h-4 w-4 ${isRunning ? 'animate-spin' : ''}`} />
+          {isRunning ? 'Running...' : 'Run Research'}
+        </button>
+      </div>
+
+      {/* Source & Intent Breakdown */}
+      {stats && (stats.bySource.length > 0 || stats.byIntent.length > 0) && (
+        <div className="grid grid-cols-2 gap-4">
+          <div className="rounded-lg border border-border bg-card p-4">
+            <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">By Source</h4>
+            <div className="space-y-2">
+              {stats.bySource.map((s) => (
+                <div key={s.source} className="flex items-center justify-between text-sm">
+                  <span>{SOURCE_LABELS[s.source] ?? s.source}</span>
+                  <span className="font-medium">{s.count}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="rounded-lg border border-border bg-card p-4">
+            <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">By Intent</h4>
+            <div className="space-y-2">
+              {stats.byIntent.map((i) => (
+                <div key={i.intent ?? 'unknown'} className="flex items-center justify-between text-sm">
+                  <span className={`rounded px-1.5 py-0.5 text-xs ${INTENT_COLORS[i.intent ?? ''] ?? 'bg-muted text-muted-foreground'}`}>
+                    {i.intent ?? 'unclassified'}
+                  </span>
+                  <span className="font-medium">{i.count}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Filter */}
+      <div className="flex items-center gap-2">
+        <Filter className="h-4 w-4 text-muted-foreground" />
+        {[
+          { label: 'All', value: undefined },
+          { label: 'Qualified', value: true },
+          { label: 'Unqualified', value: false },
+        ].map((f) => (
+          <button
+            key={f.label}
+            onClick={() => setQualifiedFilter(f.value)}
+            className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+              qualifiedFilter === f.value
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Keywords Table */}
+      <div className="rounded-lg border border-border overflow-hidden">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border bg-muted/50">
+              <th className="px-4 py-3 text-left font-medium text-muted-foreground">Keyword</th>
+              <th className="px-4 py-3 text-left font-medium text-muted-foreground">Source</th>
+              <th className="px-4 py-3 text-left font-medium text-muted-foreground">Intent</th>
+              <th className="px-4 py-3 text-right font-medium text-muted-foreground">Relevance</th>
+              <th className="px-4 py-3 text-right font-medium text-muted-foreground">Opportunity</th>
+              <th className="px-4 py-3 text-center font-medium text-muted-foreground">Qualified</th>
+            </tr>
+          </thead>
+          <tbody>
+            {kwLoading ? (
+              <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">Loading keywords...</td></tr>
+            ) : !keywords?.length ? (
+              <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">No keywords yet. Run research to discover keywords.</td></tr>
+            ) : (
+              keywords.map((kw) => (
+                <tr key={kw.id} className="border-b border-border last:border-b-0 hover:bg-muted/30">
+                  <td className="px-4 py-2.5 font-medium">{kw.keyword}</td>
+                  <td className="px-4 py-2.5 text-muted-foreground">{SOURCE_LABELS[kw.source] ?? kw.source}</td>
+                  <td className="px-4 py-2.5">
+                    {kw.intent ? (
+                      <span className={`rounded px-1.5 py-0.5 text-xs ${INTENT_COLORS[kw.intent] ?? 'bg-muted text-muted-foreground'}`}>
+                        {kw.intent}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">--</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-mono text-xs">
+                    {kw.relevanceScore != null ? `${Math.round(kw.relevanceScore * 100)}%` : '--'}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-mono text-xs">
+                    {kw.opportunityScore != null ? `${Math.round(kw.opportunityScore * 100)}%` : '--'}
+                  </td>
+                  <td className="px-4 py-2.5 text-center">
+                    <span className={`inline-block h-2 w-2 rounded-full ${kw.isQualified ? 'bg-success' : 'bg-muted-foreground/30'}`} />
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Recent Runs */}
+      {runs && runs.length > 0 && (
+        <div className="rounded-lg border border-border bg-card p-4">
+          <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">Research Runs</h4>
+          <div className="space-y-2">
+            {runs.map((r) => (
+              <div key={r.id} className="flex items-center justify-between text-sm">
+                <div className="flex items-center gap-3">
+                  <span className={`inline-block h-2 w-2 rounded-full ${
+                    r.status === 'completed' ? 'bg-success' :
+                    r.status === 'running' ? 'bg-primary animate-pulse' :
+                    r.status === 'failed' ? 'bg-destructive' : 'bg-muted-foreground'
+                  }`} />
+                  <span className="capitalize">{r.runType}</span>
+                  <span className="text-muted-foreground">{new Date(r.startedAt).toLocaleString()}</span>
+                </div>
+                <div className="flex items-center gap-4 text-muted-foreground">
+                  <span>{r.keywordsFound ?? 0} found</span>
+                  <span>{r.keywordsQualified ?? 0} qualified</span>
+                  <span>{r.taskCount} tasks</span>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>
