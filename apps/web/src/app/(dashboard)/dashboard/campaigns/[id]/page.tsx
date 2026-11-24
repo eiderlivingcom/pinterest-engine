@@ -1,0 +1,347 @@
+'use client';
+
+import { useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import {
+  ArrowLeft,
+  Play,
+  Pause,
+  CheckCircle,
+  Archive,
+  Copy,
+  Trash2,
+  Settings,
+  Search,
+  Image,
+  FileText,
+  Calendar,
+  BarChart3,
+  Zap,
+} from 'lucide-react';
+import Link from 'next/link';
+
+interface CampaignDetail {
+  id: number;
+  name: string;
+  primaryKeyword: string;
+  destinationUrl: string;
+  description: string | null;
+  pinCountRequested: number;
+  status: string;
+  autopilotEnabled: boolean;
+  autopilotConfig: any;
+  pinterestAccountId: number | null;
+  driveFolderId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  counts: {
+    keywords: number;
+    images: number;
+    pins: number;
+    researchRuns: number;
+  };
+}
+
+const STATUS_COLORS: Record<string, string> = {
+  draft: 'bg-muted text-muted-foreground',
+  active: 'bg-success/15 text-success',
+  paused: 'bg-warning/15 text-warning',
+  completed: 'bg-primary/15 text-primary',
+  archived: 'bg-muted text-muted-foreground',
+};
+
+const TABS = [
+  { key: 'overview', label: 'Overview', icon: BarChart3 },
+  { key: 'research', label: 'Keywords', icon: Search },
+  { key: 'prompts', label: 'Prompts', icon: FileText },
+  { key: 'images', label: 'Images', icon: Image },
+  { key: 'publishing', label: 'Publishing', icon: Calendar },
+  { key: 'settings', label: 'Settings', icon: Settings },
+];
+
+export default function CampaignDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState('overview');
+  const [isEditing, setIsEditing] = useState(false);
+  const [editForm, setEditForm] = useState({ name: '', primaryKeyword: '', destinationUrl: '', description: '', pinCountRequested: 30, autopilotEnabled: false });
+
+  const { data: campaign, isLoading } = useQuery<CampaignDetail>({
+    queryKey: ['campaign', id],
+    queryFn: () => api.get(`/campaigns/${id}`),
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: (status: string) => api.patch(`/campaigns/${id}/status`, { status }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['campaign', id] }),
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: (data: any) => api.put(`/campaigns/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['campaign', id] });
+      setIsEditing(false);
+    },
+  });
+
+  const duplicateMutation = useMutation({
+    mutationFn: () => api.post<any>(`/campaigns/${id}/duplicate`),
+    onSuccess: (result: any) => router.push(`/dashboard/campaigns/${result.id}`),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: () => api.delete(`/campaigns/${id}`),
+    onSuccess: () => router.push('/dashboard/campaigns'),
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (!campaign) return null;
+
+  function startEdit() {
+    if (!campaign) return;
+    setEditForm({
+      name: campaign.name,
+      primaryKeyword: campaign.primaryKeyword,
+      destinationUrl: campaign.destinationUrl,
+      description: campaign.description ?? '',
+      pinCountRequested: campaign.pinCountRequested,
+      autopilotEnabled: campaign.autopilotEnabled,
+    });
+    setIsEditing(true);
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-start justify-between">
+        <div className="flex items-start gap-3">
+          <Link href="/dashboard/campaigns" className="mt-1 rounded p-1 hover:bg-muted">
+            <ArrowLeft className="h-5 w-5 text-muted-foreground" />
+          </Link>
+          <div>
+            <div className="flex items-center gap-3">
+              <h1 className="text-xl font-semibold">{campaign.name}</h1>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${STATUS_COLORS[campaign.status] ?? ''}`}>
+                {campaign.status}
+              </span>
+              {campaign.autopilotEnabled && (
+                <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                  <Zap className="h-3 w-3" /> Autopilot
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              {campaign.primaryKeyword} &middot; {campaign.pinCountRequested} pins
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {campaign.status === 'draft' && (
+            <button onClick={() => statusMutation.mutate('active')} className="flex items-center gap-1.5 rounded-md bg-success/15 px-3 py-1.5 text-sm font-medium text-success hover:bg-success/25">
+              <Play className="h-3.5 w-3.5" /> Activate
+            </button>
+          )}
+          {campaign.status === 'active' && (
+            <button onClick={() => statusMutation.mutate('paused')} className="flex items-center gap-1.5 rounded-md bg-warning/15 px-3 py-1.5 text-sm font-medium text-warning hover:bg-warning/25">
+              <Pause className="h-3.5 w-3.5" /> Pause
+            </button>
+          )}
+          {campaign.status === 'paused' && (
+            <button onClick={() => statusMutation.mutate('active')} className="flex items-center gap-1.5 rounded-md bg-success/15 px-3 py-1.5 text-sm font-medium text-success hover:bg-success/25">
+              <Play className="h-3.5 w-3.5" /> Resume
+            </button>
+          )}
+          <button onClick={() => duplicateMutation.mutate()} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" title="Duplicate">
+            <Copy className="h-4 w-4" />
+          </button>
+          <button
+            onClick={() => { if (confirm('Delete this campaign?')) deleteMutation.mutate(); }}
+            className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            title="Delete"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Stats Row */}
+      <div className="grid grid-cols-4 gap-4">
+        {[
+          { label: 'Keywords', value: campaign.counts.keywords },
+          { label: 'Research Runs', value: campaign.counts.researchRuns },
+          { label: 'Images', value: campaign.counts.images },
+          { label: 'Pins', value: campaign.counts.pins },
+        ].map((s) => (
+          <div key={s.label} className="rounded-lg border border-border bg-card p-4">
+            <p className="text-xs text-muted-foreground">{s.label}</p>
+            <p className="mt-1 text-2xl font-semibold">{s.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Tabs */}
+      <div className="border-b border-border">
+        <div className="flex gap-1">
+          {TABS.map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+                activeTab === tab.key
+                  ? 'border-primary text-foreground'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <tab.icon className="h-4 w-4" />
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Tab Content */}
+      {activeTab === 'overview' && (
+        <div className="space-y-4">
+          <div className="rounded-lg border border-border bg-card p-6">
+            <h3 className="text-sm font-medium">Campaign Details</h3>
+            <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
+              <div>
+                <dt className="text-muted-foreground">Primary Keyword</dt>
+                <dd className="mt-0.5 font-medium">{campaign.primaryKeyword}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Destination URL</dt>
+                <dd className="mt-0.5">
+                  <a href={campaign.destinationUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                    {campaign.destinationUrl}
+                  </a>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Pins Requested</dt>
+                <dd className="mt-0.5 font-medium">{campaign.pinCountRequested}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Created</dt>
+                <dd className="mt-0.5">{new Date(campaign.createdAt).toLocaleDateString()}</dd>
+              </div>
+              {campaign.description && (
+                <div className="col-span-2">
+                  <dt className="text-muted-foreground">Description</dt>
+                  <dd className="mt-0.5">{campaign.description}</dd>
+                </div>
+              )}
+            </dl>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'settings' && !isEditing && (
+        <div className="space-y-4">
+          <div className="rounded-lg border border-border bg-card p-6">
+            <div className="flex items-start justify-between">
+              <h3 className="text-sm font-medium">Campaign Settings</h3>
+              <button onClick={startEdit} className="rounded-md bg-card px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted border border-border">
+                Edit
+              </button>
+            </div>
+            <dl className="mt-4 space-y-3 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Name</dt>
+                <dd className="font-medium">{campaign.name}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Primary Keyword</dt>
+                <dd>{campaign.primaryKeyword}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Destination URL</dt>
+                <dd className="max-w-xs truncate">{campaign.destinationUrl}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Pin Count</dt>
+                <dd>{campaign.pinCountRequested}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Autopilot</dt>
+                <dd>{campaign.autopilotEnabled ? 'Enabled' : 'Disabled'}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Pinterest Account</dt>
+                <dd className="text-muted-foreground">{campaign.pinterestAccountId ?? 'Not connected'}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Drive Folder</dt>
+                <dd className="text-muted-foreground">{campaign.driveFolderId ?? 'Not connected'}</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'settings' && isEditing && (
+        <form
+          onSubmit={(e) => { e.preventDefault(); updateMutation.mutate(editForm); }}
+          className="space-y-4 rounded-lg border border-border bg-card p-6"
+        >
+          <h3 className="text-sm font-medium">Edit Campaign</h3>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="mb-1 block text-sm font-medium">Name</label>
+              <input type="text" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary" />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Primary Keyword</label>
+              <input type="text" value={editForm.primaryKeyword} onChange={(e) => setEditForm({ ...editForm, primaryKeyword: e.target.value })} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary" />
+            </div>
+            <div className="col-span-2">
+              <label className="mb-1 block text-sm font-medium">Destination URL</label>
+              <input type="url" value={editForm.destinationUrl} onChange={(e) => setEditForm({ ...editForm, destinationUrl: e.target.value })} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary" />
+            </div>
+            <div className="col-span-2">
+              <label className="mb-1 block text-sm font-medium">Description</label>
+              <textarea value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} rows={3} className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary" />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Pin Count</label>
+              <input type="number" min={1} max={500} value={editForm.pinCountRequested} onChange={(e) => setEditForm({ ...editForm, pinCountRequested: parseInt(e.target.value) || 30 })} className="w-32 rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary" />
+            </div>
+            <div className="flex items-center gap-3">
+              <button type="button" role="switch" aria-checked={editForm.autopilotEnabled} onClick={() => setEditForm({ ...editForm, autopilotEnabled: !editForm.autopilotEnabled })} className={`relative h-6 w-11 rounded-full transition-colors ${editForm.autopilotEnabled ? 'bg-primary' : 'bg-muted'}`}>
+                <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${editForm.autopilotEnabled ? 'translate-x-5' : ''}`} />
+              </button>
+              <span className="text-sm font-medium">Autopilot</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 border-t border-border pt-4">
+            <button type="submit" disabled={updateMutation.isPending} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+              {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
+            </button>
+            <button type="button" onClick={() => setIsEditing(false)} className="rounded-md px-4 py-2 text-sm text-muted-foreground hover:text-foreground">
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      {activeTab !== 'overview' && activeTab !== 'settings' && (
+        <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-border">
+          <p className="text-sm text-muted-foreground">
+            {TABS.find((t) => t.key === activeTab)?.label} content will be added in a later phase
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

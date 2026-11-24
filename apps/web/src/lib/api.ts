@@ -44,6 +44,7 @@ class ApiClient {
       throw new Error(error.message || `HTTP ${response.status}`);
     }
 
+    if (response.status === 204) return undefined as T;
     return response.json();
   }
 
@@ -61,6 +62,13 @@ class ApiClient {
   put<T>(path: string, body?: unknown) {
     return this.request<T>(path, {
       method: 'PUT',
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+
+  patch<T>(path: string, body?: unknown) {
+    return this.request<T>(path, {
+      method: 'PATCH',
       body: body ? JSON.stringify(body) : undefined,
     });
   }
