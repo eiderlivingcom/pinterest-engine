@@ -1,0 +1,20 @@
+{
+  "name": "pinterest-engine",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @pe/api dev",
+    "dev:web": "pnpm --filter @pe/web dev",
+    "build:api": "pnpm --filter @pe/api build",
+    "build:web": "pnpm --filter @pe/web build",
+    "db:generate": "pnpm --filter @pe/db generate",
+    "db:migrate": "pnpm --filter @pe/db migrate",
+    "db:push": "pnpm --filter @pe/db push",
+    "db:studio": "pnpm --filter @pe/db studio",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down"
+  }
+}

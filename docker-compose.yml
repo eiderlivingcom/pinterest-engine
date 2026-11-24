@@ -1,0 +1,27 @@
+services:
+  mariadb:
+    image: mariadb:10.11
+    container_name: pe-mariadb
+    restart: unless-stopped
+    ports:
+      - "3307:3306"
+    environment:
+      MARIADB_ROOT_PASSWORD: pe_root_password
+      MARIADB_DATABASE: pinterest_engine
+      MARIADB_USER: pe_user
+      MARIADB_PASSWORD: pe_password
+    volumes:
+      - pe_mariadb_data:/var/lib/mysql
+
+  redis:
+    image: redis:7-alpine
+    container_name: pe-redis
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    volumes:
+      - pe_redis_data:/data
+
+volumes:
+  pe_mariadb_data:
+  pe_redis_data:

@@ -1,0 +1,657 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/client"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Users & Workspaces ───
+
+model User {
+  id            BigInt   @id @default(autoincrement())
+  email         String   @unique @db.VarChar(255)
+  passwordHash  String   @map("password_hash") @db.VarChar(255)
+  name          String   @db.VarChar(255)
+  avatarUrl     String?  @map("avatar_url") @db.Text
+  emailVerified Boolean  @default(false) @map("email_verified")
+  createdAt     DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  ownedWorkspaces  Workspace[]
+  memberships      WorkspaceMember[]
+  settings         UserSetting[]
+  extensionDevices ExtensionDevice[]
+
+  @@map("users")
+}
+
+model Workspace {
+  id        BigInt   @id @default(autoincrement())
+  name      String   @db.VarChar(255)
+  slug      String   @unique @db.VarChar(100)
+  ownerId   BigInt   @map("owner_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  owner   User              @relation(fields: [ownerId], references: [id])
+  members WorkspaceMember[]
+
+  campaigns           Campaign[]
+  pinterestAccounts   PinterestAccount[]
+  pinterestBoards     PinterestBoard[]
+  promptTemplates     PromptTemplate[]
+  driveConnections    GoogleDriveConnection[]
+  aiProviderSettings  AiProviderSetting[]
+  sheetsConnections   GoogleSheetsConnection[]
+  publishingSchedules PublishingSchedule[]
+  usageLogs           UsageLog[]
+  auditLogs           AuditLog[]
+
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  id          BigInt   @id @default(autoincrement())
+  workspaceId BigInt   @map("workspace_id")
+  userId      BigInt   @map("user_id")
+  role        String   @default("member") @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@map("workspace_members")
+}
+
+model UserSetting {
+  id     BigInt @id @default(autoincrement())
+  userId BigInt @map("user_id")
+  key    String @db.VarChar(100)
+  value  String @db.Text
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@map("user_settings")
+}
+
+// ─── Pinterest Accounts ───
+
+model PinterestAccount {
+  id              BigInt   @id @default(autoincrement())
+  workspaceId     BigInt   @map("workspace_id")
+  pinterestUserId String   @map("pinterest_user_id") @db.VarChar(100)
+  username        String   @db.VarChar(255)
+  displayName     String   @map("display_name") @db.VarChar(255)
+  profileImage    String?  @map("profile_image") @db.Text
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  workspace           Workspace             @relation(fields: [workspaceId], references: [id])
+  tokens              PinterestToken[]
+  boards              PinterestBoard[]
+  campaigns           Campaign[]
+  publishingQueue     PublishingQueueItem[]
+  publishingSchedules PublishingSchedule[]
+
+  @@map("pinterest_accounts")
+}
+
+model PinterestToken {
+  id           BigInt    @id @default(autoincrement())
+  accountId    BigInt    @map("account_id")
+  accessToken  String    @map("access_token") @db.Text
+  refreshToken String?   @map("refresh_token") @db.Text
+  tokenType    String    @map("token_type") @db.VarChar(50)
+  scopes       String    @db.Text
+  expiresAt    DateTime? @map("expires_at") @db.DateTime(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  account PinterestAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("pinterest_tokens")
+}
+
+model PinterestBoard {
+  id                 BigInt    @id @default(autoincrement())
+  workspaceId        BigInt    @map("workspace_id")
+  accountId          BigInt?   @map("account_id")
+  pinterestBoardId   String?   @map("pinterest_board_id") @db.VarChar(100)
+  name               String    @db.VarChar(255)
+  description        String?   @db.Text
+  url                String?   @db.Text
+  boardType          String    @default("owned") @map("board_type") @db.VarChar(20)
+  topic              String?   @db.VarChar(255)
+  pinCount           Int?      @map("pin_count")
+  relevanceScore     Decimal?  @map("relevance_score") @db.Decimal(5, 2)
+  isPublishingTarget Boolean   @default(false) @map("is_publishing_target")
+  lastSyncedAt       DateTime? @map("last_synced_at") @db.DateTime(3)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  workspace       Workspace             @relation(fields: [workspaceId], references: [id])
+  account         PinterestAccount?     @relation(fields: [accountId], references: [id])
+  keywordMappings KeywordBoardMapping[]
+  researchBoards  ResearchBoard[]
+  pins            Pin[]
+
+  @@map("pinterest_boards")
+}
+
+// ─── Campaigns ───
+
+model Campaign {
+  id                 BigInt    @id @default(autoincrement())
+  workspaceId        BigInt    @map("workspace_id")
+  name               String    @db.VarChar(255)
+  primaryKeyword     String    @map("primary_keyword") @db.VarChar(255)
+  destinationUrl     String    @map("destination_url") @db.Text
+  description        String?   @db.Text
+  pinCountRequested  Int       @map("pin_count_requested")
+  pinterestAccountId BigInt?   @map("pinterest_account_id")
+  driveFolderId      String?   @map("drive_folder_id") @db.VarChar(255)
+  status             String    @default("draft") @db.VarChar(20)
+  autopilotEnabled   Boolean   @default(false) @map("autopilot_enabled")
+  autopilotConfig    Json?     @map("autopilot_config")
+  researchConfig     Json?     @map("research_config")
+  publishingConfig   Json?     @map("publishing_config")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+  deletedAt          DateTime? @map("deleted_at") @db.DateTime(3)
+
+  workspace        Workspace         @relation(fields: [workspaceId], references: [id])
+  pinterestAccount PinterestAccount? @relation(fields: [pinterestAccountId], references: [id])
+
+  researchRuns    ResearchRun[]
+  keywords        CampaignKeyword[]
+  campaignPrompts CampaignPrompt[]
+  generationJobs  ImageGenerationJob[]
+  generatedImages GeneratedImage[]
+  pins            Pin[]
+  driveFolders    GoogleDriveFolder[]
+  extensionItems  ExtensionCollectedItem[]
+
+  @@map("campaigns")
+}
+
+// ─── Research ───
+
+model ResearchRun {
+  id                BigInt    @id @default(autoincrement())
+  campaignId        BigInt    @map("campaign_id")
+  runType           String    @map("run_type") @db.VarChar(20)
+  status            String    @default("pending") @db.VarChar(20)
+  startedAt         DateTime? @map("started_at") @db.DateTime(3)
+  completedAt       DateTime? @map("completed_at") @db.DateTime(3)
+  keywordsFound     Int       @default(0) @map("keywords_found")
+  keywordsQualified Int       @default(0) @map("keywords_qualified")
+  errorMessage      String?   @map("error_message") @db.Text
+  createdAt         DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+
+  campaign       Campaign             @relation(fields: [campaignId], references: [id])
+  tasks          ResearchTask[]
+  observations   KeywordObservation[]
+  researchBoards ResearchBoard[]
+
+  @@map("research_runs")
+}
+
+model ResearchTask {
+  id           BigInt    @id @default(autoincrement())
+  runId        BigInt    @map("run_id")
+  agentType    String    @map("agent_type") @db.VarChar(30)
+  status       String    @default("pending") @db.VarChar(20)
+  inputData    Json?     @map("input_data")
+  outputData   Json?     @map("output_data")
+  errorMessage String?   @map("error_message") @db.Text
+  startedAt    DateTime? @map("started_at") @db.DateTime(3)
+  completedAt  DateTime? @map("completed_at") @db.DateTime(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+
+  run ResearchRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@map("research_tasks")
+}
+
+model CampaignKeyword {
+  id               BigInt   @id @default(autoincrement())
+  campaignId       BigInt   @map("campaign_id")
+  keyword          String   @db.VarChar(500)
+  normalized       String   @db.VarChar(500)
+  source           String   @db.VarChar(30)
+  intent           String?  @db.VarChar(30)
+  relevanceScore   Decimal? @map("relevance_score") @db.Decimal(5, 2)
+  opportunityScore Decimal? @map("opportunity_score") @db.Decimal(5, 2)
+  isPrimary        Boolean  @default(false) @map("is_primary")
+  isQualified      Boolean  @default(false) @map("is_qualified")
+  firstSeenAt      DateTime @default(now()) @map("first_seen_at") @db.DateTime(3)
+  lastSeenAt       DateTime @default(now()) @map("last_seen_at") @db.DateTime(3)
+  createdAt        DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  campaign       Campaign              @relation(fields: [campaignId], references: [id])
+  observations   KeywordObservation[]
+  boardMappings  KeywordBoardMapping[]
+  generationJobs ImageGenerationJob[]
+  pins           Pin[]
+
+  @@unique([campaignId, normalized])
+  @@index([campaignId, isQualified])
+  @@map("campaign_keywords")
+}
+
+model KeywordObservation {
+  id              BigInt   @id @default(autoincrement())
+  keywordId       BigInt   @map("keyword_id")
+  runId           BigInt   @map("run_id")
+  observationType String   @map("observation_type") @db.VarChar(30)
+  rawData         Json     @map("raw_data")
+  createdAt       DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  keyword CampaignKeyword @relation(fields: [keywordId], references: [id], onDelete: Cascade)
+  run     ResearchRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@map("keyword_observations")
+}
+
+model KeywordBoardMapping {
+  id         BigInt   @id @default(autoincrement())
+  keywordId  BigInt   @map("keyword_id")
+  boardId    BigInt   @map("board_id")
+  matchScore Decimal  @map("match_score") @db.Decimal(5, 2)
+  createdAt  DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  keyword CampaignKeyword @relation(fields: [keywordId], references: [id], onDelete: Cascade)
+  board   PinterestBoard  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@unique([keywordId, boardId])
+  @@map("keyword_board_mappings")
+}
+
+model ResearchBoard {
+  id              BigInt   @id @default(autoincrement())
+  runId           BigInt   @map("run_id")
+  boardId         BigInt   @map("board_id")
+  discoveryMethod String   @map("discovery_method") @db.VarChar(30)
+  relevanceScore  Decimal  @map("relevance_score") @db.Decimal(5, 2)
+  createdAt       DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  run   ResearchRun    @relation(fields: [runId], references: [id], onDelete: Cascade)
+  board PinterestBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@map("research_boards")
+}
+
+// ─── Prompts & Generation ───
+
+model PromptTemplate {
+  id             BigInt   @id @default(autoincrement())
+  workspaceId    BigInt   @map("workspace_id")
+  name           String   @db.VarChar(255)
+  promptText     String   @map("prompt_text") @db.Text
+  category       String?  @db.VarChar(100)
+  aiProvider     String   @map("ai_provider") @db.VarChar(20)
+  model          String   @db.VarChar(100)
+  aspectRatio    String   @default("2:3") @map("aspect_ratio") @db.VarChar(20)
+  quality        String?  @db.VarChar(50)
+  negativePrompt String?  @map("negative_prompt") @db.Text
+  isActive       Boolean  @default(true) @map("is_active")
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  workspace       Workspace            @relation(fields: [workspaceId], references: [id])
+  references      PromptReference[]
+  campaignPrompts CampaignPrompt[]
+  generationJobs  ImageGenerationJob[]
+
+  @@map("prompt_templates")
+}
+
+model PromptReference {
+  id          BigInt   @id @default(autoincrement())
+  promptId    BigInt   @map("prompt_id")
+  fileName    String   @map("file_name") @db.VarChar(255)
+  driveFileId String?  @map("drive_file_id") @db.VarChar(255)
+  mimeType    String   @map("mime_type") @db.VarChar(100)
+  fileSize    BigInt   @map("file_size")
+  width       Int?
+  height      Int?
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  prompt PromptTemplate @relation(fields: [promptId], references: [id], onDelete: Cascade)
+
+  @@map("prompt_references")
+}
+
+model CampaignPrompt {
+  id         BigInt   @id @default(autoincrement())
+  campaignId BigInt   @map("campaign_id")
+  promptId   BigInt   @map("prompt_id")
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  campaign Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  prompt   PromptTemplate @relation(fields: [promptId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, promptId])
+  @@map("campaign_prompts")
+}
+
+model ImageGenerationJob {
+  id            BigInt    @id @default(autoincrement())
+  campaignId    BigInt    @map("campaign_id")
+  promptId      BigInt    @map("prompt_id")
+  keywordId     BigInt?   @map("keyword_id")
+  provider      String    @db.VarChar(20)
+  model         String    @db.VarChar(100)
+  inputParams   Json      @map("input_params")
+  status        String    @default("queued") @db.VarChar(20)
+  errorMessage  String?   @map("error_message") @db.Text
+  costEstimate  Decimal?  @map("cost_estimate") @db.Decimal(10, 4)
+  actualCost    Decimal?  @map("actual_cost") @db.Decimal(10, 4)
+  providerUsage Json?     @map("provider_usage")
+  startedAt     DateTime? @map("started_at") @db.DateTime(3)
+  completedAt   DateTime? @map("completed_at") @db.DateTime(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+
+  campaign Campaign         @relation(fields: [campaignId], references: [id])
+  prompt   PromptTemplate   @relation(fields: [promptId], references: [id])
+  keyword  CampaignKeyword? @relation(fields: [keywordId], references: [id])
+  image    GeneratedImage?
+
+  @@map("image_generation_jobs")
+}
+
+model GeneratedImage {
+  id            BigInt   @id @default(autoincrement())
+  jobId         BigInt   @unique @map("job_id")
+  campaignId    BigInt   @map("campaign_id")
+  driveFileId   String?  @map("drive_file_id") @db.VarChar(255)
+  driveFolderId String?  @map("drive_folder_id") @db.VarChar(255)
+  fileName      String   @map("file_name") @db.VarChar(255)
+  mimeType      String   @map("mime_type") @db.VarChar(100)
+  fileSize      BigInt?  @map("file_size")
+  width         Int?
+  height        Int?
+  checksum      String?  @db.VarChar(64)
+  uploadStatus  String   @default("pending") @map("upload_status") @db.VarChar(20)
+  isAvailable   Boolean  @default(true) @map("is_available")
+  createdAt     DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  job      ImageGenerationJob @relation(fields: [jobId], references: [id])
+  campaign Campaign           @relation(fields: [campaignId], references: [id])
+  pin      Pin?
+
+  @@map("generated_images")
+}
+
+// ─── Google Drive ───
+
+model GoogleDriveConnection {
+  id             BigInt   @id @default(autoincrement())
+  workspaceId    BigInt   @map("workspace_id")
+  googleEmail    String   @map("google_email") @db.VarChar(255)
+  accessToken    String   @map("access_token") @db.Text
+  refreshToken   String   @map("refresh_token") @db.Text
+  tokenExpiresAt DateTime @map("token_expires_at") @db.DateTime(3)
+  scopes         String   @db.Text
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  workspace   Workspace                @relation(fields: [workspaceId], references: [id])
+  folders     GoogleDriveFolder[]
+  sheetsConns GoogleSheetsConnection[]
+
+  @@map("google_drive_connections")
+}
+
+model GoogleDriveFolder {
+  id            BigInt   @id @default(autoincrement())
+  connectionId  BigInt   @map("connection_id")
+  campaignId    BigInt?  @map("campaign_id")
+  driveFolderId String   @map("drive_folder_id") @db.VarChar(255)
+  folderName    String   @map("folder_name") @db.VarChar(255)
+  folderPath    String?  @map("folder_path") @db.Text
+  purpose       String   @db.VarChar(30)
+  createdAt     DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  connection GoogleDriveConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  campaign   Campaign?             @relation(fields: [campaignId], references: [id])
+
+  @@map("google_drive_folders")
+}
+
+// ─── Pins & Publishing ───
+
+model Pin {
+  id               BigInt    @id @default(autoincrement())
+  campaignId       BigInt    @map("campaign_id")
+  imageId          BigInt    @unique @map("image_id")
+  keywordId        BigInt?   @map("keyword_id")
+  boardId          BigInt?   @map("board_id")
+  title            String    @db.VarChar(100)
+  description      String    @db.Text
+  altText          String?   @map("alt_text") @db.VarChar(500)
+  destinationUrl   String    @map("destination_url") @db.Text
+  secondaryKeyword String?   @map("secondary_keyword") @db.VarChar(255)
+  approvalStatus   String    @default("pending") @map("approval_status") @db.VarChar(20)
+  approvedAt       DateTime? @map("approved_at") @db.DateTime(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  campaign        Campaign              @relation(fields: [campaignId], references: [id])
+  image           GeneratedImage        @relation(fields: [imageId], references: [id])
+  keyword         CampaignKeyword?      @relation(fields: [keywordId], references: [id])
+  board           PinterestBoard?       @relation(fields: [boardId], references: [id])
+  publishingQueue PublishingQueueItem[]
+  analytics       PinterestAnalytic[]
+
+  @@map("pins")
+}
+
+model PublishingQueueItem {
+  id             BigInt    @id @default(autoincrement())
+  pinId          BigInt    @map("pin_id")
+  accountId      BigInt    @map("account_id")
+  scheduledAt    DateTime? @map("scheduled_at") @db.DateTime(3)
+  publishMethod  String    @map("publish_method") @db.VarChar(20)
+  status         String    @default("queued") @db.VarChar(30)
+  pinterestPinId String?   @map("pinterest_pin_id") @db.VarChar(100)
+  publishedUrl   String?   @map("published_url") @db.Text
+  attemptCount   Int       @default(0) @map("attempt_count")
+  lastError      String?   @map("last_error") @db.Text
+  publishedAt    DateTime? @map("published_at") @db.DateTime(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  pin     Pin              @relation(fields: [pinId], references: [id])
+  account PinterestAccount @relation(fields: [accountId], references: [id])
+  logs    PublishingLog[]
+
+  @@index([status, scheduledAt])
+  @@map("publishing_queue")
+}
+
+model PublishingSchedule {
+  id                 BigInt   @id @default(autoincrement())
+  workspaceId        BigInt   @map("workspace_id")
+  accountId          BigInt   @map("account_id")
+  timezone           String   @default("UTC") @db.VarChar(50)
+  maxPinsPerDay      Int      @default(25) @map("max_pins_per_day")
+  minIntervalMinutes Int      @default(30) @map("min_interval_minutes")
+  preferredHours     Json     @map("preferred_hours")
+  activeDays         Json     @map("active_days")
+  isActive           Boolean  @default(true) @map("is_active")
+  createdAt          DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id])
+  account   PinterestAccount @relation(fields: [accountId], references: [id])
+
+  @@map("publishing_schedules")
+}
+
+model PublishingLog {
+  id        BigInt   @id @default(autoincrement())
+  queueId   BigInt   @map("queue_id")
+  action    String   @db.VarChar(100)
+  status    String   @db.VarChar(50)
+  details   Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  queueItem PublishingQueueItem @relation(fields: [queueId], references: [id], onDelete: Cascade)
+
+  @@map("publishing_logs")
+}
+
+// ─── Chrome Extension ───
+
+model ExtensionDevice {
+  id           BigInt   @id @default(autoincrement())
+  userId       BigInt   @map("user_id")
+  deviceId     String   @unique @map("device_id") @db.Char(36)
+  deviceName   String?  @map("device_name") @db.VarChar(255)
+  browser      String?  @db.VarChar(50)
+  lastActiveAt DateTime @default(now()) @map("last_active_at") @db.DateTime(3)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  user  User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items ExtensionCollectedItem[]
+
+  @@map("extension_devices")
+}
+
+model ExtensionCollectedItem {
+  id           BigInt   @id @default(autoincrement())
+  deviceId     BigInt   @map("device_id")
+  campaignId   BigInt?  @map("campaign_id")
+  itemType     String   @map("item_type") @db.VarChar(20)
+  rawData      Json     @map("raw_data")
+  pinterestUrl String?  @map("pinterest_url") @db.Text
+  status       String   @default("collected") @db.VarChar(20)
+  createdAt    DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  device   ExtensionDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  campaign Campaign?       @relation(fields: [campaignId], references: [id])
+
+  @@map("extension_collected_items")
+}
+
+// ─── Google Sheets ───
+
+model GoogleSheetsConnection {
+  id              BigInt    @id @default(autoincrement())
+  workspaceId     BigInt    @map("workspace_id")
+  connectionId    BigInt    @map("connection_id")
+  spreadsheetId   String    @map("spreadsheet_id") @db.VarChar(255)
+  spreadsheetName String    @map("spreadsheet_name") @db.VarChar(255)
+  syncDirection   String    @map("sync_direction") @db.VarChar(20)
+  isActive        Boolean   @default(true) @map("is_active")
+  lastSyncedAt    DateTime? @map("last_synced_at") @db.DateTime(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  workspace  Workspace             @relation(fields: [workspaceId], references: [id])
+  connection GoogleDriveConnection @relation(fields: [connectionId], references: [id])
+  syncLogs   GoogleSheetsSyncLog[]
+
+  @@map("google_sheets_connections")
+}
+
+model GoogleSheetsSyncLog {
+  id            BigInt   @id @default(autoincrement())
+  connectionId  BigInt   @map("connection_id")
+  direction     String   @db.VarChar(20)
+  rowsProcessed Int      @default(0) @map("rows_processed")
+  rowsCreated   Int      @default(0) @map("rows_created")
+  rowsUpdated   Int      @default(0) @map("rows_updated")
+  errors        Json?
+  createdAt     DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  connection GoogleSheetsConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@map("google_sheets_sync_logs")
+}
+
+// ─── Analytics ───
+
+model PinterestAnalytic {
+  id             BigInt   @id @default(autoincrement())
+  pinId          BigInt   @map("pin_id")
+  pinterestPinId String   @map("pinterest_pin_id") @db.VarChar(100)
+  date           DateTime @db.Date
+  impressions    Int      @default(0)
+  saves          Int      @default(0)
+  pinClicks      Int      @default(0) @map("pin_clicks")
+  outboundClicks Int      @default(0) @map("outbound_clicks")
+  createdAt      DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  pin Pin @relation(fields: [pinId], references: [id])
+
+  @@unique([pinId, date])
+  @@map("pinterest_analytics")
+}
+
+// ─── Settings & Usage ───
+
+model AiProviderSetting {
+  id           BigInt   @id @default(autoincrement())
+  workspaceId  BigInt   @map("workspace_id")
+  provider     String   @db.VarChar(20)
+  apiKey       String   @map("api_key") @db.Text
+  defaultModel String?  @map("default_model") @db.VarChar(100)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@unique([workspaceId, provider])
+  @@map("ai_provider_settings")
+}
+
+model UsageLog {
+  id           BigInt   @id @default(autoincrement())
+  workspaceId  BigInt   @map("workspace_id")
+  campaignId   BigInt?  @map("campaign_id")
+  service      String   @db.VarChar(100)
+  operation    String   @db.VarChar(100)
+  cost         Decimal? @db.Decimal(10, 4)
+  tokensInput  Int?     @map("tokens_input")
+  tokensOutput Int?     @map("tokens_output")
+  metadata     Json?
+  createdAt    DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@index([workspaceId, service, createdAt])
+  @@map("usage_logs")
+}
+
+model AuditLog {
+  id           BigInt   @id @default(autoincrement())
+  workspaceId  BigInt   @map("workspace_id")
+  userId       BigInt?  @map("user_id")
+  action       String   @db.VarChar(100)
+  resourceType String   @map("resource_type") @db.VarChar(100)
+  resourceId   BigInt?  @map("resource_id")
+  details      Json?
+  ipAddress    String?  @map("ip_address") @db.VarChar(45)
+  createdAt    DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@index([workspaceId, createdAt])
+  @@map("audit_logs")
+}
