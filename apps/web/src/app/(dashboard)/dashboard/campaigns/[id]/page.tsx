@@ -23,6 +23,9 @@ import {
   Filter,
   TrendingUp,
   Target,
+  Plus,
+  X,
+  Link2,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -392,8 +395,9 @@ export default function CampaignDetailPage() {
       )}
 
       {activeTab === 'research' && <ResearchTab campaignId={Number(id)} />}
+      {activeTab === 'prompts' && <PromptsTab campaignId={Number(id)} />}
 
-      {activeTab !== 'overview' && activeTab !== 'settings' && activeTab !== 'research' && (
+      {activeTab !== 'overview' && activeTab !== 'settings' && activeTab !== 'research' && activeTab !== 'prompts' && (
         <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-border">
           <p className="text-sm text-muted-foreground">
             {TABS.find((t) => t.key === activeTab)?.label} content will be added in a later phase
@@ -594,6 +598,207 @@ function ResearchTab({ campaignId }: { campaignId: number }) {
               </div>
             ))}
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface CampaignPromptItem {
+  assignmentId: number;
+  sortOrder: number;
+  id: number;
+  name: string;
+  promptText: string;
+  aiProvider: string;
+  model: string;
+  aspectRatio: string;
+  isActive: boolean;
+  version: number;
+  referenceCount: number;
+  campaignCount: number;
+}
+
+interface AvailablePrompt {
+  id: number;
+  name: string;
+  aiProvider: string;
+  model: string;
+  aspectRatio: string;
+  category: string | null;
+  isActive: boolean;
+  version: number;
+  referenceCount: number;
+  campaignCount: number;
+}
+
+function PromptsTab({ campaignId }: { campaignId: number }) {
+  const queryClient = useQueryClient();
+  const [showSelector, setShowSelector] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+  const { data: assigned = [], isLoading } = useQuery<CampaignPromptItem[]>({
+    queryKey: ['campaign-prompts', campaignId],
+    queryFn: () => api.get(`/campaigns/${campaignId}/prompts`),
+  });
+
+  const { data: allPrompts = [] } = useQuery<AvailablePrompt[]>({
+    queryKey: ['prompts-all'],
+    queryFn: () => api.get('/prompts?activeOnly=true'),
+    enabled: showSelector,
+  });
+
+  const assignMutation = useMutation({
+    mutationFn: (promptIds: number[]) =>
+      api.post(`/campaigns/${campaignId}/prompts`, { promptIds }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['campaign-prompts', campaignId] });
+      setShowSelector(false);
+      setSelectedIds([]);
+    },
+  });
+
+  const unassignMutation = useMutation({
+    mutationFn: (promptId: number) =>
+      api.delete(`/campaigns/${campaignId}/prompts/${promptId}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['campaign-prompts', campaignId] });
+    },
+  });
+
+  const assignedIds = new Set(assigned.map((a) => a.id));
+  const available = allPrompts.filter((p) => !assignedIds.has(p.id));
+
+  function toggleSelect(id: number) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-sm font-medium">
+            Assigned Prompts ({assigned.length})
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            Prompts used to generate images for this campaign
+          </p>
+        </div>
+        <button
+          onClick={() => { setShowSelector(true); setSelectedIds([]); }}
+          className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          <Plus className="h-4 w-4" />
+          Assign Prompts
+        </button>
+      </div>
+
+      {/* Selector Modal */}
+      {showSelector && (
+        <div className="rounded-lg border border-border bg-card p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h4 className="text-sm font-medium">Select prompts to assign</h4>
+            <button onClick={() => setShowSelector(false)} className="rounded p-1 hover:bg-muted">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          {available.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">
+              {allPrompts.length === 0
+                ? 'No prompt templates yet. Create one in the Prompt Studio first.'
+                : 'All active prompts are already assigned to this campaign.'}
+            </p>
+          ) : (
+            <>
+              <div className="max-h-60 overflow-y-auto space-y-1">
+                {available.map((p) => (
+                  <label
+                    key={p.id}
+                    className="flex items-center gap-3 rounded-lg p-2 hover:bg-muted cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.includes(p.id)}
+                      onChange={() => toggleSelect(p.id)}
+                      className="rounded border-border"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{p.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {p.aiProvider} / {p.model} / {p.aspectRatio}
+                        {p.category && ` / ${p.category}`}
+                      </p>
+                    </div>
+                    <span className="text-xs text-muted-foreground">v{p.version}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="mt-3 flex items-center gap-2">
+                <button
+                  onClick={() => assignMutation.mutate(selectedIds)}
+                  disabled={selectedIds.length === 0 || assignMutation.isPending}
+                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                >
+                  Assign {selectedIds.length > 0 ? `(${selectedIds.length})` : ''}
+                </button>
+                <button
+                  onClick={() => setShowSelector(false)}
+                  className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-muted"
+                >
+                  Cancel
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Assigned List */}
+      {isLoading ? (
+        <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
+          Loading prompts...
+        </div>
+      ) : assigned.length === 0 ? (
+        <div className="flex h-32 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border">
+          <FileText className="h-8 w-8 text-muted-foreground/50" />
+          <p className="text-sm text-muted-foreground">No prompts assigned to this campaign</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {assigned.map((p) => (
+            <div key={p.assignmentId} className="flex items-start gap-3 rounded-lg border border-border bg-card p-3">
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <Link href={`/dashboard/prompts`} className="text-sm font-medium hover:underline">
+                    {p.name}
+                  </Link>
+                  <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs">
+                    v{p.version}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground line-clamp-2">
+                  {p.promptText}
+                </p>
+                <div className="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
+                  <span>{p.aiProvider} / {p.model}</span>
+                  <span>{p.aspectRatio}</span>
+                  {p.referenceCount > 0 && (
+                    <span className="inline-flex items-center gap-1">
+                      <Image className="h-3 w-3" /> {p.referenceCount} refs
+                    </span>
+                  )}
+                </div>
+              </div>
+              <button
+                onClick={() => unassignMutation.mutate(p.id)}
+                className="rounded p-1 hover:bg-muted" title="Remove from campaign"
+              >
+                <X className="h-4 w-4 text-muted-foreground" />
+              </button>
+            </div>
+          ))}
         </div>
       )}
     </div>
