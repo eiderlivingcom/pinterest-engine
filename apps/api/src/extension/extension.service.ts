@@ -1,0 +1,144 @@
+import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { RegisterDeviceDto } from './dto/register-device.dto';
+import { SyncItemsDto } from './dto/sync-items.dto';
+
+@Injectable()
+export class ExtensionService {
+  private readonly logger = new Logger(ExtensionService.name);
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  async registerDevice(userId: number, dto: RegisterDeviceDto) {
+    const existing = await this.prisma.extensionDevice.findUnique({
+      where: { deviceId: dto.deviceId },
+    });
+
+    if (existing) {
+      if (Number(existing.userId) !== userId) {
+        throw new BadRequestException('Device registered to another user');
+      }
+      const updated = await this.prisma.extensionDevice.update({
+        where: { deviceId: dto.deviceId },
+        data: {
+          lastActiveAt: new Date(),
+          deviceName: dto.deviceName ?? undefined,
+          browser: dto.browser ?? undefined,
+          isActive: true,
+        },
+      });
+      return this.serializeDevice(updated);
+    }
+
+    const device = await this.prisma.extensionDevice.create({
+      data: {
+        userId: BigInt(userId),
+        deviceId: dto.deviceId,
+        deviceName: dto.deviceName,
+        browser: dto.browser,
+      },
+    });
+    return this.serializeDevice(device);
+  }
+
+  async getDevices(userId: number) {
+    const devices = await this.prisma.extensionDevice.findMany({
+      where: { userId: BigInt(userId) },
+      orderBy: { lastActiveAt: 'desc' },
+      include: { _count: { select: { items: true } } },
+    });
+    return devices.map((d) => ({
+      ...this.serializeDevice(d),
+      itemCount: d._count.items,
+    }));
+  }
+
+  async removeDevice(userId: number, deviceId: string) {
+    const device = await this.prisma.extensionDevice.findUnique({
+      where: { deviceId },
+    });
+    if (!device || Number(device.userId) !== userId) {
+      throw new NotFoundException('Device not found');
+    }
+
+    await this.prisma.extensionDevice.delete({ where: { deviceId } });
+  }
+
+  async syncItems(userId: number, dto: SyncItemsDto) {
+    const device = await this.prisma.extensionDevice.findUnique({
+      where: { deviceId: dto.deviceId },
+    });
+    if (!device || Number(device.userId) !== userId) {
+      throw new NotFoundException('Device not found');
+    }
+
+    let synced = 0;
+    for (const item of dto.items) {
+      try {
+        await this.prisma.extensionCollectedItem.create({
+          data: {
+            deviceId: device.id,
+            campaignId: dto.campaignId ? BigInt(dto.campaignId) : null,
+            itemType: item.type,
+            rawData: item.data,
+            pinterestUrl: item.pinterestUrl,
+          },
+        });
+        synced++;
+      } catch (err) {
+        this.logger.warn(`Failed to sync item: ${err}`);
+      }
+    }
+
+    await this.prisma.extensionDevice.update({
+      where: { deviceId: dto.deviceId },
+      data: { lastActiveAt: new Date() },
+    });
+
+    this.logger.log(`Synced ${synced}/${dto.items.length} items from device ${dto.deviceId}`);
+    return { synced, total: dto.items.length };
+  }
+
+  async getCollectedItems(userId: number, campaignId?: number) {
+    const devices = await this.prisma.extensionDevice.findMany({
+      where: { userId: BigInt(userId) },
+      select: { id: true },
+    });
+    const deviceIds = devices.map((d) => d.id);
+
+    if (deviceIds.length === 0) return [];
+
+    const where: any = { deviceId: { in: deviceIds } };
+    if (campaignId) where.campaignId = BigInt(campaignId);
+
+    const items = await this.prisma.extensionCollectedItem.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+
+    return items.map((i) => ({
+      id: Number(i.id),
+      deviceId: Number(i.deviceId),
+      campaignId: i.campaignId ? Number(i.campaignId) : null,
+      itemType: i.itemType,
+      rawData: i.rawData,
+      pinterestUrl: i.pinterestUrl,
+      status: i.status,
+      createdAt: i.createdAt,
+    }));
+  }
+
+  private serializeDevice(d: any) {
+    return {
+      id: Number(d.id),
+      userId: Number(d.userId),
+      deviceId: d.deviceId,
+      deviceName: d.deviceName,
+      browser: d.browser,
+      lastActiveAt: d.lastActiveAt,
+      isActive: d.isActive,
+      createdAt: d.createdAt,
+    };
+  }
+}

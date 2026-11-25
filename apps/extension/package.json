@@ -1,0 +1,28 @@
+{
+  "name": "@pe/extension",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "prebuild": "rm -rf dist && mkdir -p dist && cp -r public/* dist/",
+    "build:popup": "vite build",
+    "build:scripts": "node build-scripts.mjs",
+    "build": "pnpm prebuild && pnpm build:scripts && pnpm build:popup",
+    "dev": "pnpm build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.306",
+    "@types/react": "^19.1.6",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^4.5.2",
+    "autoprefixer": "^10.4.21",
+    "postcss": "^8.5.3",
+    "tailwindcss": "^4.1.8",
+    "typescript": "^5.9.3",
+    "vite": "^6.3.5"
+  }
+}

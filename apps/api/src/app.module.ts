@@ -8,6 +8,7 @@ import { QueueModule } from './queue/queue.module';
 import { CampaignModule } from './campaign/campaign.module';
 import { ResearchModule } from './research/research.module';
 import { AiProviderModule } from './ai-provider/ai-provider.module';
+import { ExtensionModule } from './extension/extension.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { AiProviderModule } from './ai-provider/ai-provider.module';
     CampaignModule,
     ResearchModule,
     AiProviderModule,
+    ExtensionModule,
   ],
 })
 export class AppModule {}

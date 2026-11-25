@@ -1,0 +1,139 @@
+import { api, setStoredToken, getStoredToken } from '../shared/api';
+import {
+  getState,
+  setState,
+  getCollectedItems,
+  clearCollectedItems,
+  addCollectedItem,
+  generateDeviceId,
+} from '../shared/storage';
+import type { Message, MessageResponse } from '../shared/messages';
+
+chrome.runtime.onMessage.addListener(
+  (message: Message, _sender, sendResponse: (response: MessageResponse) => void) => {
+    handleMessage(message).then(sendResponse);
+    return true;
+  },
+);
+
+async function handleMessage(message: Message): Promise<MessageResponse> {
+  try {
+    switch (message.type) {
+      case 'LOGIN':
+        return await handleLogin(message.payload);
+      case 'LOGOUT':
+        return await handleLogout();
+      case 'GET_STATE':
+        return { success: true, data: await getState() };
+      case 'SET_CAMPAIGN':
+        return await handleSetCampaign(message.payload);
+      case 'COLLECT_ITEM':
+        return await handleCollectItem(message.payload);
+      case 'SYNC_ITEMS':
+        return await handleSyncItems();
+      case 'GET_CAMPAIGNS':
+        return await handleGetCampaigns();
+      default:
+        return { success: false, error: 'Unknown message type' };
+    }
+  } catch (err) {
+    return { success: false, error: String(err) };
+  }
+}
+
+async function handleLogin(payload: { email: string; password: string }): Promise<MessageResponse> {
+  const result = await api.post<{ accessToken: string; user: any }>('/auth/login', payload);
+  await setStoredToken(result.accessToken);
+
+  let state = await getState();
+  if (!state.deviceId) {
+    state = await setState({ deviceId: generateDeviceId() });
+  }
+
+  await registerDevice(state.deviceId!);
+  await setState({ isAuthenticated: true });
+
+  return { success: true, data: { user: result.user } };
+}
+
+async function handleLogout(): Promise<MessageResponse> {
+  await setStoredToken(null);
+  await setState({ isAuthenticated: false, activeCampaignId: null, activeCampaignName: null });
+  return { success: true };
+}
+
+async function handleSetCampaign(payload: { id: number; name: string }): Promise<MessageResponse> {
+  await setState({ activeCampaignId: payload.id, activeCampaignName: payload.name });
+  return { success: true };
+}
+
+async function handleCollectItem(payload: {
+  type: 'keyword' | 'pin' | 'board';
+  data: Record<string, any>;
+  pinterestUrl?: string;
+}): Promise<MessageResponse> {
+  const count = await addCollectedItem({
+    type: payload.type,
+    data: payload.data,
+    pinterestUrl: payload.pinterestUrl,
+    collectedAt: new Date().toISOString(),
+  });
+
+  updateBadge(count);
+  return { success: true, data: { count } };
+}
+
+async function handleSyncItems(): Promise<MessageResponse> {
+  const state = await getState();
+  if (!state.isAuthenticated) return { success: false, error: 'Not authenticated' };
+  if (!state.deviceId) return { success: false, error: 'No device ID' };
+
+  const items = await getCollectedItems();
+  if (items.length === 0) return { success: true, data: { synced: 0 } };
+
+  const result = await api.post<{ synced: number }>('/extension/items/sync', {
+    deviceId: state.deviceId,
+    campaignId: state.activeCampaignId,
+    items,
+  });
+
+  await clearCollectedItems();
+  updateBadge(0);
+
+  return { success: true, data: result };
+}
+
+async function handleGetCampaigns(): Promise<MessageResponse> {
+  const campaigns = await api.get<any[]>('/campaigns');
+  return { success: true, data: campaigns };
+}
+
+async function registerDevice(deviceId: string): Promise<void> {
+  try {
+    await api.post('/extension/devices', {
+      deviceId,
+      deviceName: `Chrome ${navigator.userAgent.match(/Chrome\/([\d.]+)/)?.[1] || ''}`.trim(),
+      browser: 'chrome',
+    });
+  } catch {
+    // device already registered, ignore
+  }
+}
+
+function updateBadge(count: number): void {
+  chrome.action.setBadgeText({ text: count > 0 ? String(count) : '' });
+  chrome.action.setBadgeBackgroundColor({ color: '#DC0037' });
+}
+
+chrome.runtime.onInstalled.addListener(async () => {
+  const token = await getStoredToken();
+  if (token) {
+    try {
+      await api.get('/auth/me');
+      await setState({ isAuthenticated: true });
+    } catch {
+      await setState({ isAuthenticated: false });
+      await setStoredToken(null);
+    }
+  }
+});

@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+:root {
+  --pe-primary: #DC0037;
+  --pe-primary-hover: #B8002E;
+  --pe-bg: #ffffff;
+  --pe-surface: #f9fafb;
+  --pe-border: #e5e7eb;
+  --pe-text: #111827;
+  --pe-text-secondary: #6b7280;
+  --pe-success: #10b981;
+  --pe-warning: #f59e0b;
+}
+
+body {
+  background: var(--pe-bg);
+  color: var(--pe-text);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --pe-bg: #111827;
+    --pe-surface: #1f2937;
+    --pe-border: #374151;
+    --pe-text: #f9fafb;
+    --pe-text-secondary: #9ca3af;
+  }
+}
