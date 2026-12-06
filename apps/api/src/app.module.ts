@@ -16,6 +16,7 @@ import { SeoModule } from './seo/seo.module';
 import { PinManagementModule } from './pin-management/pin-management.module';
 import { PublishingModule } from './publishing/publishing.module';
 import { SheetsModule } from './sheets/sheets.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { SheetsModule } from './sheets/sheets.module';
     PinManagementModule,
     PublishingModule,
     SheetsModule,
+    AnalyticsModule,
   ],
 })
 export class AppModule {}
