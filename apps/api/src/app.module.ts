@@ -12,6 +12,7 @@ import { ExtensionModule } from './extension/extension.module';
 import { PromptModule } from './prompt/prompt.module';
 import { GenerationModule } from './generation/generation.module';
 import { DriveModule } from './drive/drive.module';
+import { SeoModule } from './seo/seo.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { DriveModule } from './drive/drive.module';
     PromptModule,
     GenerationModule,
     DriveModule,
+    SeoModule,
   ],
 })
 export class AppModule {}
