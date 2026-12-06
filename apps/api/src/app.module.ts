@@ -13,6 +13,7 @@ import { PromptModule } from './prompt/prompt.module';
 import { GenerationModule } from './generation/generation.module';
 import { DriveModule } from './drive/drive.module';
 import { SeoModule } from './seo/seo.module';
+import { PinManagementModule } from './pin-management/pin-management.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { SeoModule } from './seo/seo.module';
     GenerationModule,
     DriveModule,
     SeoModule,
+    PinManagementModule,
   ],
 })
 export class AppModule {}
