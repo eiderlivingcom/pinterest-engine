@@ -79,11 +79,11 @@ export default function AnalyticsPage() {
     try {
       setLoading(true);
       const [ov, perf, camp, kw, act] = await Promise.all([
-        api.get('/analytics/overview'),
-        api.get('/analytics/pin-performance'),
-        api.get('/analytics/campaigns'),
-        api.get('/analytics/keywords'),
-        api.get('/analytics/activity?limit=20'),
+        api.get<Overview>('/analytics/overview'),
+        api.get<PinPerformance>('/analytics/pin-performance'),
+        api.get<CampaignStat[]>('/analytics/campaigns'),
+        api.get<KeywordInsights>('/analytics/keywords'),
+        api.get<ActivityItem[]>('/analytics/activity?limit=20'),
       ]);
       setOverview(ov);
       setPerformance(perf);

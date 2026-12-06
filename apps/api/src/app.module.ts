@@ -19,6 +19,7 @@ import { PinManagementModule } from './pin-management/pin-management.module';
 import { PublishingModule } from './publishing/publishing.module';
 import { SheetsModule } from './sheets/sheets.module';
 import { AnalyticsModule } from './analytics/analytics.module';
+import { ProvidersModule } from './providers/providers.module';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { AnalyticsModule } from './analytics/analytics.module';
     PublishingModule,
     SheetsModule,
     AnalyticsModule,
+    ProvidersModule,
   ],
   providers: [
     {

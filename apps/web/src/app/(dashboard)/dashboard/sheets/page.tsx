@@ -80,7 +80,7 @@ export default function GoogleSheetsPage() {
   const loadConnections = useCallback(async () => {
     try {
       setLoading(true);
-      const data = await api.get('/sheets/connections');
+      const data = await api.get<SheetsConnection[]>('/sheets/connections');
       setConnections(data);
     } catch (err: any) {
       setError(err.message || 'Failed to load connections');
@@ -145,7 +145,7 @@ export default function GoogleSheetsPage() {
     setError('');
     setExportResult(null);
     try {
-      const result = await api.post('/sheets/export', {
+      const result = await api.post<ExportResult>('/sheets/export', {
         campaignId: parseInt(exportForm.campaignId, 10),
         exportType: exportForm.exportType,
         spreadsheetId: exportForm.spreadsheetId || undefined,
@@ -179,7 +179,7 @@ export default function GoogleSheetsPage() {
     setSelectedConnId(connId);
     setLogsLoading(true);
     try {
-      const logs = await api.get(`/sheets/connections/${connId}/logs`);
+      const logs = await api.get<SyncLog[]>(`/sheets/connections/${connId}/logs`);
       setSyncLogs(logs);
     } catch (err: any) {
       setError(err.message || 'Failed to load logs');
