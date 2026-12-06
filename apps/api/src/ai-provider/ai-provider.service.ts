@@ -1,5 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { AiProviderAdapter, AiTextRequest, AiTextResponse } from './ai-provider.interface';
+import {
+  AiProviderAdapter,
+  AiTextRequest,
+  AiTextResponse,
+  AiImageRequest,
+  AiImageResponse,
+} from './ai-provider.interface';
 import { GeminiAdapter } from './gemini.adapter';
 import { OpenAiAdapter } from './openai.adapter';
 
@@ -33,6 +39,13 @@ export class AiProviderService {
     const adapter = this.getAdapter(provider);
     if (!adapter) throw new Error('No AI provider configured');
     return adapter.generateText(request);
+  }
+
+  async generateImage(request: AiImageRequest, provider?: string): Promise<AiImageResponse> {
+    const adapter = this.getAdapter(provider);
+    if (!adapter) throw new Error('No AI provider configured');
+    if (!adapter.generateImage) throw new Error(`Provider '${adapter.provider}' does not support image generation`);
+    return adapter.generateImage(request);
   }
 
   getAvailableProviders(): string[] {

@@ -1,5 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { AiProviderAdapter, AiTextRequest, AiTextResponse } from './ai-provider.interface';
+import {
+  AiProviderAdapter,
+  AiTextRequest,
+  AiTextResponse,
+  AiImageRequest,
+  AiImageResponse,
+} from './ai-provider.interface';
 
 @Injectable()
 export class OpenAiAdapter implements AiProviderAdapter {
@@ -53,5 +59,47 @@ export class OpenAiAdapter implements AiProviderAdapter {
     const tokensUsed = data.usage?.total_tokens;
 
     return { text, model: this.modelName, tokensUsed };
+  }
+
+  async generateImage(request: AiImageRequest): Promise<AiImageResponse> {
+    if (!this.apiKey) throw new Error('OpenAI API key not configured');
+
+    const imageModel = request.model || 'gpt-image-1';
+    const body: any = {
+      model: imageModel,
+      prompt: request.prompt,
+      n: 1,
+    };
+
+    if (request.quality) body.quality = request.quality;
+    if (request.width && request.height) body.size = `${request.width}x${request.height}`;
+
+    const response = await fetch('https://api.openai.com/v1/images/generations', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${this.apiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(120000),
+    });
+
+    if (!response.ok) {
+      const err = await response.text();
+      throw new Error(`OpenAI Image API error ${response.status}: ${err}`);
+    }
+
+    const data = await response.json();
+    const img = data.data?.[0];
+    if (!img) throw new Error('No image returned from OpenAI');
+
+    return {
+      url: img.url,
+      base64: img.b64_json,
+      mimeType: 'image/png',
+      model: imageModel,
+      revisedPrompt: img.revised_prompt,
+      tokensUsed: data.usage?.total_tokens,
+    };
   }
 }

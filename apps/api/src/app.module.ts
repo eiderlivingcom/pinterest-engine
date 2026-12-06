@@ -10,6 +10,7 @@ import { ResearchModule } from './research/research.module';
 import { AiProviderModule } from './ai-provider/ai-provider.module';
 import { ExtensionModule } from './extension/extension.module';
 import { PromptModule } from './prompt/prompt.module';
+import { GenerationModule } from './generation/generation.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { PromptModule } from './prompt/prompt.module';
     AiProviderModule,
     ExtensionModule,
     PromptModule,
+    GenerationModule,
   ],
 })
 export class AppModule {}

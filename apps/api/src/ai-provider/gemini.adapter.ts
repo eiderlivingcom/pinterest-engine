@@ -1,5 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { AiProviderAdapter, AiTextRequest, AiTextResponse } from './ai-provider.interface';
+import {
+  AiProviderAdapter,
+  AiTextRequest,
+  AiTextResponse,
+  AiImageRequest,
+  AiImageResponse,
+} from './ai-provider.interface';
 
 @Injectable()
 export class GeminiAdapter implements AiProviderAdapter {
@@ -53,5 +59,45 @@ export class GeminiAdapter implements AiProviderAdapter {
     const tokensUsed = data.usageMetadata?.totalTokenCount;
 
     return { text, model: this.modelName, tokensUsed };
+  }
+
+  async generateImage(request: AiImageRequest): Promise<AiImageResponse> {
+    if (!this.apiKey) throw new Error('Gemini API key not configured');
+
+    const imageModel = request.model || 'imagen-3.0-generate-002';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${imageModel}:predict?key=${this.apiKey}`;
+
+    const parameters: any = {
+      sampleCount: 1,
+    };
+    if (request.aspectRatio) parameters.aspectRatio = request.aspectRatio;
+    if (request.negativePrompt) parameters.negativePrompt = request.negativePrompt;
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        instances: [{ prompt: request.prompt }],
+        parameters,
+      }),
+      signal: AbortSignal.timeout(120000),
+    });
+
+    if (!response.ok) {
+      const err = await response.text();
+      throw new Error(`Gemini Image API error ${response.status}: ${err}`);
+    }
+
+    const data = await response.json();
+    const prediction = data.predictions?.[0];
+    if (!prediction?.bytesBase64Encoded) {
+      throw new Error('No image returned from Gemini');
+    }
+
+    return {
+      base64: prediction.bytesBase64Encoded,
+      mimeType: prediction.mimeType || 'image/png',
+      model: imageModel,
+    };
   }
 }
