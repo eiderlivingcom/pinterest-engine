@@ -11,6 +11,7 @@ import { AiProviderModule } from './ai-provider/ai-provider.module';
 import { ExtensionModule } from './extension/extension.module';
 import { PromptModule } from './prompt/prompt.module';
 import { GenerationModule } from './generation/generation.module';
+import { DriveModule } from './drive/drive.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { GenerationModule } from './generation/generation.module';
     ExtensionModule,
     PromptModule,
     GenerationModule,
+    DriveModule,
   ],
 })
 export class AppModule {}
