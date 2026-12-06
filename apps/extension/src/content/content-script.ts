@@ -6,6 +6,7 @@ function init() {
   injectStyles();
   observeDOM();
   addCollectButtons();
+  initPublishingAssistant();
 }
 
 function injectStyles() {
@@ -64,6 +65,86 @@ function injectStyles() {
       from { transform: translateY(20px); opacity: 0; }
       to { transform: translateY(0); opacity: 1; }
     }
+    .pe-publish-panel {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 10001;
+      width: 320px;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+      font-family: system-ui, sans-serif;
+      overflow: hidden;
+    }
+    .pe-publish-panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: #DC0037;
+      color: white;
+    }
+    .pe-publish-panel-header h3 {
+      font-size: 14px;
+      font-weight: 600;
+      margin: 0;
+    }
+    .pe-publish-panel-body {
+      padding: 16px;
+    }
+    .pe-publish-field {
+      margin-bottom: 12px;
+    }
+    .pe-publish-field label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #666;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .pe-publish-field .pe-value {
+      font-size: 13px;
+      color: #333;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+    .pe-publish-field .pe-value.pe-truncate {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .pe-publish-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .pe-publish-btn {
+      flex: 1;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: none;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .pe-publish-btn:hover { opacity: 0.9; }
+    .pe-publish-btn-primary {
+      background: #DC0037;
+      color: white;
+    }
+    .pe-publish-btn-secondary {
+      background: #f3f4f6;
+      color: #333;
+    }
+    .pe-publish-btn-success {
+      background: #10b981;
+      color: white;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -71,6 +152,9 @@ function injectStyles() {
 function observeDOM() {
   const observer = new MutationObserver(() => {
     addCollectButtons();
+    if (isOnPinCreationPage()) {
+      checkForPublishAssist();
+    }
   });
   observer.observe(document.body, { childList: true, subtree: true });
 }
@@ -165,7 +249,9 @@ function createCollectButton(): HTMLButtonElement {
 function collectPin(container: HTMLElement, btn: HTMLButtonElement) {
   const link = container.querySelector('a[href*="/pin/"]') as HTMLAnchorElement;
   const img = container.querySelector('img') as HTMLImageElement;
-  const titleEl = container.querySelector('[data-test-id="pin-title"], [data-test-id="pinTitle"]');
+  const titleEl = container.querySelector(
+    '[data-test-id="pin-title"], [data-test-id="pinTitle"]',
+  );
 
   const data: Record<string, string> = {};
   if (link?.href) data.url = link.href;
@@ -223,6 +309,137 @@ function showToast(text: string) {
   toast.textContent = text;
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 2000);
+}
+
+// ─── Publishing Assistant ───
+
+let currentPublishItem: any = null;
+
+function isOnPinCreationPage(): boolean {
+  return window.location.pathname.includes('pin-creation-tool') ||
+    window.location.pathname.includes('pin-builder');
+}
+
+function initPublishingAssistant() {
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message.type === 'FILL_PIN_FORM' && message.payload) {
+      currentPublishItem = message.payload;
+      showPublishPanel(message.payload);
+      sendResponse({ success: true });
+    }
+    return true;
+  });
+
+  if (isOnPinCreationPage()) {
+    checkForPublishAssist();
+  }
+}
+
+async function checkForPublishAssist() {
+  if (currentPublishItem) return;
+  if (!isOnPinCreationPage()) return;
+
+  try {
+    const response = await chrome.runtime.sendMessage({ type: 'GET_NEXT_PUBLISH_ITEM' });
+    if (response.success && response.data) {
+      currentPublishItem = response.data;
+      showPublishPanel(response.data);
+    }
+  } catch {
+    // not authenticated or no items
+  }
+}
+
+function showPublishPanel(item: any) {
+  const existing = document.querySelector('.pe-publish-panel');
+  if (existing) existing.remove();
+
+  const panel = document.createElement('div');
+  panel.className = 'pe-publish-panel';
+  panel.innerHTML = `
+    <div class="pe-publish-panel-header">
+      <h3>PE Publishing Assistant</h3>
+      <button id="pe-panel-close" style="background:none;border:none;color:white;cursor:pointer;font-size:18px;">×</button>
+    </div>
+    <div class="pe-publish-panel-body">
+      <div class="pe-publish-field">
+        <label>Title</label>
+        <div class="pe-value">${escapeHtml(item.title || '')}</div>
+      </div>
+      <div class="pe-publish-field">
+        <label>Description</label>
+        <div class="pe-value pe-truncate">${escapeHtml(item.description || '')}</div>
+      </div>
+      <div class="pe-publish-field">
+        <label>Destination URL</label>
+        <div class="pe-value" style="font-size:11px;color:#666;">${escapeHtml(item.destinationUrl || '')}</div>
+      </div>
+      ${item.boardName ? `
+      <div class="pe-publish-field">
+        <label>Board</label>
+        <div class="pe-value">${escapeHtml(item.boardName)}</div>
+      </div>
+      ` : ''}
+      <div class="pe-publish-actions">
+        <button id="pe-copy-fields" class="pe-publish-btn pe-publish-btn-primary">Copy All Fields</button>
+        <button id="pe-mark-done" class="pe-publish-btn pe-publish-btn-success">Mark Published</button>
+      </div>
+      <div class="pe-publish-actions">
+        <button id="pe-skip-pin" class="pe-publish-btn pe-publish-btn-secondary">Skip</button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(panel);
+
+  panel.querySelector('#pe-panel-close')?.addEventListener('click', () => {
+    panel.remove();
+    currentPublishItem = null;
+  });
+
+  panel.querySelector('#pe-copy-fields')?.addEventListener('click', () => {
+    const text = [
+      `Title: ${item.title || ''}`,
+      `Description: ${item.description || ''}`,
+      `URL: ${item.destinationUrl || ''}`,
+      item.boardName ? `Board: ${item.boardName}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    navigator.clipboard.writeText(text);
+    showToast('Pin details copied to clipboard');
+  });
+
+  panel.querySelector('#pe-mark-done')?.addEventListener('click', async () => {
+    try {
+      await chrome.runtime.sendMessage({
+        type: 'REPORT_PUBLISH_RESULT',
+        payload: {
+          queueItemId: item.id,
+          success: true,
+          publishedUrl: window.location.href,
+        },
+      });
+      showToast('Pin marked as published');
+      panel.remove();
+      currentPublishItem = null;
+      setTimeout(() => checkForPublishAssist(), 1000);
+    } catch {
+      showToast('Failed to report result');
+    }
+  });
+
+  panel.querySelector('#pe-skip-pin')?.addEventListener('click', async () => {
+    panel.remove();
+    currentPublishItem = null;
+    setTimeout(() => checkForPublishAssist(), 500);
+  });
+}
+
+function escapeHtml(text: string): string {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
 }
 
 if (document.readyState === 'loading') {

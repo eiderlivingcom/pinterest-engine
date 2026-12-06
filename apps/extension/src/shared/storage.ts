@@ -5,12 +5,26 @@ export interface CollectedItem {
   collectedAt: string;
 }
 
+export interface PublishQueueItem {
+  id: number;
+  pinId: number;
+  title: string;
+  description: string;
+  destinationUrl: string;
+  imageUrl: string | null;
+  boardName: string | null;
+  status: string;
+  scheduledAt: string | null;
+}
+
 export interface ExtensionState {
   isAuthenticated: boolean;
   activeCampaignId: number | null;
   activeCampaignName: string | null;
   deviceId: string | null;
   collectedCount: number;
+  isPublishing: boolean;
+  publishingProgress: { current: number; total: number } | null;
 }
 
 const DEFAULT_STATE: ExtensionState = {
@@ -19,6 +33,8 @@ const DEFAULT_STATE: ExtensionState = {
   activeCampaignName: null,
   deviceId: null,
   collectedCount: 0,
+  isPublishing: false,
+  publishingProgress: null,
 };
 
 export async function getState(): Promise<ExtensionState> {

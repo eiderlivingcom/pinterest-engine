@@ -8,6 +8,7 @@ import {
   generateDeviceId,
 } from '../shared/storage';
 import type { Message, MessageResponse } from '../shared/messages';
+import type { PublishQueueItem } from '../shared/storage';
 
 chrome.runtime.onMessage.addListener(
   (message: Message, _sender, sendResponse: (response: MessageResponse) => void) => {
@@ -33,6 +34,16 @@ async function handleMessage(message: Message): Promise<MessageResponse> {
         return await handleSyncItems();
       case 'GET_CAMPAIGNS':
         return await handleGetCampaigns();
+      case 'GET_PUBLISH_QUEUE':
+        return await handleGetPublishQueue();
+      case 'GET_NEXT_PUBLISH_ITEM':
+        return await handleGetNextPublishItem();
+      case 'REPORT_PUBLISH_RESULT':
+        return await handleReportPublishResult(message.payload);
+      case 'START_PUBLISHING_SESSION':
+        return await handleStartPublishing();
+      case 'STOP_PUBLISHING_SESSION':
+        return await handleStopPublishing();
       default:
         return { success: false, error: 'Unknown message type' };
     }
@@ -58,7 +69,13 @@ async function handleLogin(payload: { email: string; password: string }): Promis
 
 async function handleLogout(): Promise<MessageResponse> {
   await setStoredToken(null);
-  await setState({ isAuthenticated: false, activeCampaignId: null, activeCampaignName: null });
+  await setState({
+    isAuthenticated: false,
+    activeCampaignId: null,
+    activeCampaignName: null,
+    isPublishing: false,
+    publishingProgress: null,
+  });
   return { success: true };
 }
 
@@ -108,6 +125,55 @@ async function handleGetCampaigns(): Promise<MessageResponse> {
   return { success: true, data: campaigns };
 }
 
+async function handleGetPublishQueue(): Promise<MessageResponse> {
+  const items = await api.get<PublishQueueItem[]>('/extension/publish-queue');
+  return { success: true, data: items };
+}
+
+async function handleGetNextPublishItem(): Promise<MessageResponse> {
+  const item = await api.get<PublishQueueItem | null>('/extension/publish-queue/next');
+  return { success: true, data: item };
+}
+
+async function handleReportPublishResult(payload: {
+  queueItemId: number;
+  success: boolean;
+  pinterestPinId?: string;
+  publishedUrl?: string;
+  error?: string;
+}): Promise<MessageResponse> {
+  const result = await api.post('/extension/publish-queue/report', payload);
+  const state = await getState();
+  if (state.publishingProgress) {
+    await setState({
+      publishingProgress: {
+        ...state.publishingProgress,
+        current: state.publishingProgress.current + 1,
+      },
+    });
+  }
+  return { success: true, data: result };
+}
+
+async function handleStartPublishing(): Promise<MessageResponse> {
+  const items = await api.get<PublishQueueItem[]>('/extension/publish-queue');
+  const pendingCount = items.filter(
+    (i) => i.status === 'queued' || i.status === 'scheduled',
+  ).length;
+
+  await setState({
+    isPublishing: true,
+    publishingProgress: { current: 0, total: pendingCount },
+  });
+
+  return { success: true, data: { total: pendingCount } };
+}
+
+async function handleStopPublishing(): Promise<MessageResponse> {
+  await setState({ isPublishing: false, publishingProgress: null });
+  return { success: true };
+}
+
 async function registerDevice(deviceId: string): Promise<void> {
   try {
     await api.post('/extension/devices', {
@@ -116,7 +182,7 @@ async function registerDevice(deviceId: string): Promise<void> {
       browser: 'chrome',
     });
   } catch {
-    // device already registered, ignore
+    // device already registered
   }
 }
 

@@ -129,6 +129,145 @@ export class ExtensionService {
     }));
   }
 
+  async getPublishQueue(workspaceId: number) {
+    const items = await this.prisma.publishingQueueItem.findMany({
+      where: {
+        pin: { campaign: { workspaceId: BigInt(workspaceId) } },
+        publishMethod: 'extension',
+      },
+      include: {
+        pin: {
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            destinationUrl: true,
+            altText: true,
+            board: { select: { name: true } },
+            image: { select: { driveFileId: true } },
+          },
+        },
+      },
+      orderBy: [{ scheduledAt: 'asc' }, { createdAt: 'asc' }],
+      take: 50,
+    });
+
+    return items.map((item) => ({
+      id: Number(item.id),
+      pinId: Number(item.pinId),
+      title: item.pin.title,
+      description: item.pin.description,
+      destinationUrl: item.pin.destinationUrl,
+      imageUrl: item.pin.image?.driveFileId || null,
+      boardName: item.pin.board?.name || null,
+      status: item.status,
+      scheduledAt: item.scheduledAt,
+    }));
+  }
+
+  async getNextPublishItem(workspaceId: number) {
+    const item = await this.prisma.publishingQueueItem.findFirst({
+      where: {
+        pin: { campaign: { workspaceId: BigInt(workspaceId) } },
+        publishMethod: 'extension',
+        status: { in: ['queued', 'scheduled'] },
+      },
+      include: {
+        pin: {
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            destinationUrl: true,
+            altText: true,
+            board: { select: { name: true } },
+            image: { select: { driveFileId: true } },
+          },
+        },
+      },
+      orderBy: [{ scheduledAt: 'asc' }, { createdAt: 'asc' }],
+    });
+
+    if (!item) return null;
+
+    return {
+      id: Number(item.id),
+      pinId: Number(item.pinId),
+      title: item.pin.title,
+      description: item.pin.description,
+      destinationUrl: item.pin.destinationUrl,
+      imageUrl: item.pin.image?.driveFileId || null,
+      boardName: item.pin.board?.name || null,
+      altText: item.pin.altText,
+      status: item.status,
+      scheduledAt: item.scheduledAt,
+    };
+  }
+
+  async reportPublishResult(
+    workspaceId: number,
+    report: {
+      queueItemId: number;
+      success: boolean;
+      pinterestPinId?: string;
+      publishedUrl?: string;
+      error?: string;
+    },
+  ) {
+    const item = await this.prisma.publishingQueueItem.findFirst({
+      where: {
+        id: BigInt(report.queueItemId),
+        pin: { campaign: { workspaceId: BigInt(workspaceId) } },
+      },
+    });
+
+    if (!item) {
+      throw new NotFoundException('Queue item not found');
+    }
+
+    if (report.success) {
+      await this.prisma.publishingQueueItem.update({
+        where: { id: item.id },
+        data: {
+          status: 'published',
+          pinterestPinId: report.pinterestPinId || null,
+          publishedUrl: report.publishedUrl || null,
+          publishedAt: new Date(),
+        },
+      });
+
+      await this.prisma.publishingLog.create({
+        data: {
+          queueId: item.id,
+          action: 'extension_publish',
+          status: 'success',
+          details: { pinterestPinId: report.pinterestPinId, publishedUrl: report.publishedUrl },
+        },
+      });
+    } else {
+      const attemptCount = item.attemptCount + 1;
+      await this.prisma.publishingQueueItem.update({
+        where: { id: item.id },
+        data: {
+          status: attemptCount >= 3 ? 'failed' : 'queued',
+          attemptCount,
+          lastError: report.error || 'Extension publish failed',
+        },
+      });
+
+      await this.prisma.publishingLog.create({
+        data: {
+          queueId: item.id,
+          action: 'extension_publish',
+          status: 'failure',
+          details: { error: report.error, attempt: attemptCount },
+        },
+      });
+    }
+
+    return { success: true };
+  }
+
   private serializeDevice(d: any) {
     return {
       id: Number(d.id),

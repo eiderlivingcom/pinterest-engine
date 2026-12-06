@@ -5,7 +5,12 @@ export type MessageType =
   | 'SET_CAMPAIGN'
   | 'COLLECT_ITEM'
   | 'SYNC_ITEMS'
-  | 'GET_CAMPAIGNS';
+  | 'GET_CAMPAIGNS'
+  | 'GET_PUBLISH_QUEUE'
+  | 'GET_NEXT_PUBLISH_ITEM'
+  | 'REPORT_PUBLISH_RESULT'
+  | 'START_PUBLISHING_SESSION'
+  | 'STOP_PUBLISHING_SESSION';
 
 export interface Message {
   type: MessageType;

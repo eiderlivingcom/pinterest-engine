@@ -61,4 +61,27 @@ export class ExtensionController {
       campaignId ? parseInt(campaignId, 10) : undefined,
     );
   }
+
+  // ─── Publishing Queue (for Chrome Extension) ───
+
+  @Get('publish-queue')
+  @ApiOperation({ summary: 'Get extension publishing queue' })
+  getPublishQueue(@Req() req: any) {
+    return this.extensionService.getPublishQueue(req.user.workspaceId);
+  }
+
+  @Get('publish-queue/next')
+  @ApiOperation({ summary: 'Get next item to publish via extension' })
+  getNextPublishItem(@Req() req: any) {
+    return this.extensionService.getNextPublishItem(req.user.workspaceId);
+  }
+
+  @Post('publish-queue/report')
+  @ApiOperation({ summary: 'Report publish result from extension' })
+  reportPublishResult(
+    @Req() req: any,
+    @Body() body: { queueItemId: number; success: boolean; pinterestPinId?: string; publishedUrl?: string; error?: string },
+  ) {
+    return this.extensionService.reportPublishResult(req.user.workspaceId, body);
+  }
 }
