@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { APP_GUARD } from '@nestjs/core';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { WorkspaceModule } from './workspace/workspace.module';
@@ -20,6 +22,10 @@ import { AnalyticsModule } from './analytics/analytics.module';
 
 @Module({
   imports: [
+    ThrottlerModule.forRoot([{
+      ttl: 60000,
+      limit: parseInt(process.env.THROTTLE_LIMIT || '100', 10),
+    }]),
     BullModule.forRoot({
       connection: {
         host: new URL(process.env.REDIS_URL || 'redis://localhost:6380').hostname,
@@ -46,6 +52,12 @@ import { AnalyticsModule } from './analytics/analytics.module';
     PublishingModule,
     SheetsModule,
     AnalyticsModule,
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
   ],
 })
 export class AppModule {}
