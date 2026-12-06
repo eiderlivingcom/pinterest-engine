@@ -14,6 +14,7 @@ import { GenerationModule } from './generation/generation.module';
 import { DriveModule } from './drive/drive.module';
 import { SeoModule } from './seo/seo.module';
 import { PinManagementModule } from './pin-management/pin-management.module';
+import { PublishingModule } from './publishing/publishing.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { PinManagementModule } from './pin-management/pin-management.module';
     DriveModule,
     SeoModule,
     PinManagementModule,
+    PublishingModule,
   ],
 })
 export class AppModule {}
