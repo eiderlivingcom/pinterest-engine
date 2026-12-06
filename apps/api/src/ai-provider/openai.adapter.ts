@@ -26,7 +26,8 @@ export class OpenAiAdapter implements AiProviderAdapter {
   }
 
   async generateText(request: AiTextRequest): Promise<AiTextResponse> {
-    if (!this.apiKey) throw new Error('OpenAI API key not configured');
+    const key = request.apiKey || this.apiKey;
+    if (!key) throw new Error('OpenAI API key not configured');
 
     const messages: any[] = [];
     if (request.systemPrompt) {
@@ -38,7 +39,7 @@ export class OpenAiAdapter implements AiProviderAdapter {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.apiKey}`,
+        Authorization: `Bearer ${key}`,
       },
       body: JSON.stringify({
         model: this.modelName,
@@ -62,7 +63,8 @@ export class OpenAiAdapter implements AiProviderAdapter {
   }
 
   async generateImage(request: AiImageRequest): Promise<AiImageResponse> {
-    if (!this.apiKey) throw new Error('OpenAI API key not configured');
+    const key = request.apiKey || this.apiKey;
+    if (!key) throw new Error('OpenAI API key not configured');
 
     const imageModel = request.model || 'gpt-image-1';
     const body: any = {
@@ -78,7 +80,7 @@ export class OpenAiAdapter implements AiProviderAdapter {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.apiKey}`,
+        Authorization: `Bearer ${key}`,
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(120000),

@@ -3,6 +3,7 @@ export interface AiTextRequest {
   systemPrompt?: string;
   maxTokens?: number;
   temperature?: number;
+  apiKey?: string;
 }
 
 export interface AiTextResponse {
@@ -20,6 +21,7 @@ export interface AiImageRequest {
   quality?: string;
   style?: string;
   model?: string;
+  apiKey?: string;
 }
 
 export interface AiImageResponse {

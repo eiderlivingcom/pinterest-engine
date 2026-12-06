@@ -127,7 +127,7 @@ export class GenerationService {
   async processJob(jobId: number) {
     const job = await this.prisma.imageGenerationJob.findUnique({
       where: { id: BigInt(jobId) },
-      include: { prompt: true },
+      include: { prompt: true, campaign: { select: { workspaceId: true } } },
     });
 
     if (!job) throw new NotFoundException('Generation job not found');
@@ -146,7 +146,7 @@ export class GenerationService {
         aspectRatio: params.aspectRatio,
         quality: params.quality,
         model: job.model,
-      }, job.provider);
+      }, job.provider, Number((job as any).campaign?.workspaceId));
 
       const fileName = `gen_${Number(job.campaignId)}_${Number(job.id)}.${result.mimeType === 'image/jpeg' ? 'jpg' : 'png'}`;
 

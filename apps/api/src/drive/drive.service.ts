@@ -5,6 +5,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { CryptoService } from '../common/crypto.service';
 import { ConnectDriveDto } from './dto/connect-drive.dto';
 import { CreateFolderDto, LinkFolderDto } from './dto/create-folder.dto';
 
@@ -18,7 +19,10 @@ const SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapi
 export class DriveService {
   private readonly logger = new Logger(DriveService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private crypto: CryptoService,
+  ) {}
 
   getOAuthUrl(redirectUri: string): string {
     const clientId = process.env.GOOGLE_CLIENT_ID;
@@ -89,8 +93,8 @@ export class DriveService {
       const updated = await this.prisma.googleDriveConnection.update({
         where: { id: existing.id },
         data: {
-          accessToken: tokens.access_token,
-          refreshToken: tokens.refresh_token || existing.refreshToken,
+          accessToken: this.crypto.encrypt(tokens.access_token),
+          refreshToken: tokens.refresh_token ? this.crypto.encrypt(tokens.refresh_token) : existing.refreshToken,
           tokenExpiresAt: new Date(Date.now() + tokens.expires_in * 1000),
           scopes: SCOPES,
           isActive: true,
@@ -109,8 +113,8 @@ export class DriveService {
       data: {
         workspaceId: BigInt(workspaceId),
         googleEmail: userInfo.email,
-        accessToken: tokens.access_token,
-        refreshToken: tokens.refresh_token,
+        accessToken: this.crypto.encrypt(tokens.access_token),
+        refreshToken: this.crypto.encrypt(tokens.refresh_token),
         tokenExpiresAt: new Date(Date.now() + tokens.expires_in * 1000),
         scopes: SCOPES,
         isActive: true,
@@ -512,7 +516,7 @@ export class DriveService {
 
   private async getValidToken(conn: any): Promise<string> {
     if (conn.tokenExpiresAt > new Date()) {
-      return conn.accessToken;
+      return this.crypto.decrypt(conn.accessToken);
     }
     return this.refreshAccessToken(conn);
   }
@@ -531,7 +535,7 @@ export class DriveService {
       body: new URLSearchParams({
         client_id: clientId,
         client_secret: clientSecret,
-        refresh_token: conn.refreshToken,
+        refresh_token: this.crypto.decrypt(conn.refreshToken),
         grant_type: 'refresh_token',
       }),
     });
@@ -546,7 +550,7 @@ export class DriveService {
     await this.prisma.googleDriveConnection.update({
       where: { id: conn.id },
       data: {
-        accessToken: tokens.access_token,
+        accessToken: this.crypto.encrypt(tokens.access_token),
         tokenExpiresAt: new Date(Date.now() + tokens.expires_in * 1000),
       },
     });

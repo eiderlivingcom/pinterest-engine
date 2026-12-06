@@ -1,9 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { CryptoService } from '../common/crypto.service';
 
 @Injectable()
 export class ProvidersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private crypto: CryptoService,
+  ) {}
 
   async getProviders(workspaceId: number) {
     const settings = await this.prisma.aiProviderSetting.findMany({
@@ -30,7 +34,7 @@ export class ProvidersService {
       const updated = await this.prisma.aiProviderSetting.update({
         where: { id: existing.id },
         data: {
-          apiKey: dto.apiKey,
+          apiKey: this.crypto.encrypt(dto.apiKey),
           defaultModel: dto.defaultModel ?? existing.defaultModel,
           isActive: true,
         },
@@ -42,7 +46,7 @@ export class ProvidersService {
       data: {
         workspaceId: BigInt(workspaceId),
         provider: dto.provider,
-        apiKey: dto.apiKey,
+        apiKey: this.crypto.encrypt(dto.apiKey),
         defaultModel: dto.defaultModel || null,
         isActive: true,
       },
@@ -78,7 +82,7 @@ export class ProvidersService {
       id: Number(s.id),
       workspaceId: Number(s.workspaceId),
       provider: s.provider,
-      apiKeyLast4: s.apiKey ? `...${s.apiKey.slice(-4)}` : null,
+      apiKeyLast4: s.apiKey ? `...${this.crypto.decrypt(s.apiKey).slice(-4)}` : null,
       defaultModel: s.defaultModel,
       isActive: s.isActive,
       createdAt: s.createdAt,

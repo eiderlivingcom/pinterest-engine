@@ -7,6 +7,7 @@ import {
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
+import { CryptoService } from '../common/crypto.service';
 import {
   ConnectPinterestDto,
   SchedulePinDto,
@@ -22,6 +23,7 @@ export class PublishingService {
 
   constructor(
     private prisma: PrismaService,
+    private crypto: CryptoService,
     @InjectQueue('publishing') private publishingQueue: Queue,
   ) {}
 
@@ -101,8 +103,8 @@ export class PublishingService {
       await this.prisma.pinterestToken.create({
         data: {
           accountId: account.id,
-          accessToken: tokens.access_token,
-          refreshToken: tokens.refresh_token || null,
+          accessToken: this.crypto.encrypt(tokens.access_token),
+          refreshToken: tokens.refresh_token ? this.crypto.encrypt(tokens.refresh_token) : null,
           tokenType: tokens.token_type || 'bearer',
           scopes: tokens.scope || '',
           expiresAt: tokens.expires_in
@@ -121,8 +123,8 @@ export class PublishingService {
           isActive: true,
           tokens: {
             create: {
-              accessToken: tokens.access_token,
-              refreshToken: tokens.refresh_token || null,
+              accessToken: this.crypto.encrypt(tokens.access_token),
+              refreshToken: tokens.refresh_token ? this.crypto.encrypt(tokens.refresh_token) : null,
               tokenType: tokens.token_type || 'bearer',
               scopes: tokens.scope || '',
               expiresAt: tokens.expires_in
@@ -452,11 +454,12 @@ export class PublishingService {
       attempt: item.attemptCount + 1,
     });
 
-    const token = item.account.tokens[0]?.accessToken;
-    if (!token) {
+    const encToken = item.account.tokens[0]?.accessToken;
+    if (!encToken) {
       await this.failQueueItem(Number(item.id), 'No valid Pinterest token');
       return;
     }
+    const token = this.crypto.decrypt(encToken);
 
     const boardId = item.pin.board?.pinterestBoardId;
     if (!boardId) {
@@ -706,7 +709,7 @@ export class PublishingService {
       return refreshed;
     }
 
-    return token.accessToken;
+    return this.crypto.decrypt(token.accessToken);
   }
 
   private async refreshToken(token: any): Promise<string | null> {
@@ -714,6 +717,7 @@ export class PublishingService {
     const clientSecret = process.env.PINTEREST_APP_SECRET;
 
     if (!clientId || !clientSecret || !token.refreshToken) return null;
+    const decryptedRefresh = this.crypto.decrypt(token.refreshToken);
 
     try {
       const response = await fetch('https://api.pinterest.com/v5/oauth/token', {
@@ -724,7 +728,7 @@ export class PublishingService {
         },
         body: new URLSearchParams({
           grant_type: 'refresh_token',
-          refresh_token: token.refreshToken,
+          refresh_token: decryptedRefresh,
         }),
       });
 
@@ -735,8 +739,8 @@ export class PublishingService {
       await this.prisma.pinterestToken.update({
         where: { id: token.id },
         data: {
-          accessToken: data.access_token,
-          refreshToken: data.refresh_token || token.refreshToken,
+          accessToken: this.crypto.encrypt(data.access_token),
+          refreshToken: data.refresh_token ? this.crypto.encrypt(data.refresh_token) : token.refreshToken,
           expiresAt: data.expires_in
             ? new Date(Date.now() + data.expires_in * 1000)
             : null,

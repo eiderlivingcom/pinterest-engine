@@ -140,6 +140,7 @@ export class SeoService {
           destinationUrl || '',
           existingTitles,
           providerOverride,
+          workspaceId,
         );
 
         const matchedBoard = this.matchBoard(boards, allocatedKeyword, primaryKeyword || null);
@@ -177,6 +178,7 @@ export class SeoService {
     destinationUrl: string,
     existingTitles: Set<string>,
     providerOverride?: string,
+    workspaceId?: number,
   ) {
     const keywordPhrase = keyword || primaryKeyword;
     const secondaryPhrase = secondaryKeyword ? `, secondary keyword: "${secondaryKeyword}"` : '';
@@ -204,6 +206,7 @@ Return as JSON: {"title": "...", "description": "...", "altText": "..."}`;
       const result = await this.aiProvider.generateText(
         { prompt, systemPrompt, maxTokens: 500, temperature: 0.8 },
         providerOverride,
+        workspaceId,
       );
 
       const parsed = JSON.parse(

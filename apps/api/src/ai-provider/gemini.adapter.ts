@@ -26,9 +26,10 @@ export class GeminiAdapter implements AiProviderAdapter {
   }
 
   async generateText(request: AiTextRequest): Promise<AiTextResponse> {
-    if (!this.apiKey) throw new Error('Gemini API key not configured');
+    const key = request.apiKey || this.apiKey;
+    if (!key) throw new Error('Gemini API key not configured');
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.modelName}:generateContent?key=${this.apiKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.modelName}:generateContent?key=${key}`;
 
     const body: any = {
       contents: [{ parts: [{ text: request.prompt }] }],
@@ -62,10 +63,11 @@ export class GeminiAdapter implements AiProviderAdapter {
   }
 
   async generateImage(request: AiImageRequest): Promise<AiImageResponse> {
-    if (!this.apiKey) throw new Error('Gemini API key not configured');
+    const key = request.apiKey || this.apiKey;
+    if (!key) throw new Error('Gemini API key not configured');
 
     const imageModel = request.model || 'imagen-3.0-generate-002';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${imageModel}:predict?key=${this.apiKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${imageModel}:predict?key=${key}`;
 
     const parameters: any = {
       sampleCount: 1,
