@@ -3,13 +3,16 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=18"
   },
   "scripts": {
+    "postinstall": "pnpm --filter @pe/db generate",
+    "build": "pnpm run build:api",
     "dev:api": "pnpm --filter @pe/api dev",
     "dev:web": "pnpm --filter @pe/web dev",
-    "build:api": "pnpm --filter @pe/api build",
+    "build:api": "pnpm --filter @pe/db generate && pnpm --filter @pe/api build",
     "build:web": "pnpm --filter @pe/web build",
+    "start": "node apps/api/dist/main.js",
     "db:generate": "pnpm --filter @pe/db generate",
     "db:migrate": "pnpm --filter @pe/db migrate",
     "db:push": "pnpm --filter @pe/db push",
