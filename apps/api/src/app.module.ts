@@ -35,6 +35,13 @@ import { ProvidersModule } from './providers/providers.module';
           port: parseInt(url.port || '6379', 10),
           ...(url.username && { username: decodeURIComponent(url.username) }),
           ...(url.password && { password: decodeURIComponent(url.password) }),
+          maxRetriesPerRequest: null,
+          enableOfflineQueue: false,
+          lazyConnect: true,
+          retryStrategy(times: number) {
+            if (times > 3) return null;
+            return Math.min(times * 1000, 10000);
+          },
         };
       })(),
     }),
