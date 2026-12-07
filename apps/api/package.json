@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "nest start --watch",
-    "build": "nest build",
+    "build": "sh -c 'nest build'",
     "start": "node dist/main.js",
     "start:prod": "node dist/main.js"
   },
