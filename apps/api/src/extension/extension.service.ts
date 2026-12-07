@@ -64,7 +64,7 @@ export class ExtensionService {
     await this.prisma.extensionDevice.delete({ where: { deviceId } });
   }
 
-  async syncItems(userId: number, dto: SyncItemsDto) {
+  async syncItems(userId: number, workspaceId: number, dto: SyncItemsDto) {
     const device = await this.prisma.extensionDevice.findUnique({
       where: { deviceId: dto.deviceId },
     });
@@ -72,13 +72,37 @@ export class ExtensionService {
       throw new NotFoundException('Device not found');
     }
 
+    const campaignId = dto.campaignId ? BigInt(dto.campaignId) : null;
+    if (campaignId) {
+      const campaign = await this.prisma.campaign.findFirst({
+        where: { id: campaignId, workspaceId: BigInt(workspaceId), deletedAt: null },
+      });
+      if (!campaign) throw new NotFoundException('Campaign not found');
+    }
+
     let synced = 0;
+    let keywords = 0;
     for (const item of dto.items) {
       try {
+        if (item.type === 'keyword') {
+          const keyword = String(item.data.keyword || '').trim().slice(0, 500);
+          if (!keyword) continue;
+          if (campaignId) {
+            if (!(await this.addCampaignKeyword(campaignId, keyword))) continue;
+            keywords++;
+          }
+        } else if (item.pinterestUrl) {
+          const existing = await this.prisma.extensionCollectedItem.findFirst({
+            where: { deviceId: device.id, campaignId, itemType: item.type, pinterestUrl: item.pinterestUrl },
+            select: { id: true },
+          });
+          if (existing) continue;
+        }
+
         await this.prisma.extensionCollectedItem.create({
           data: {
             deviceId: device.id,
-            campaignId: dto.campaignId ? BigInt(dto.campaignId) : null,
+            campaignId,
             itemType: item.type,
             rawData: item.data,
             pinterestUrl: item.pinterestUrl,
@@ -96,7 +120,7 @@ export class ExtensionService {
     });
 
     this.logger.log(`Synced ${synced}/${dto.items.length} items from device ${dto.deviceId}`);
-    return { synced, total: dto.items.length };
+    return { synced, keywords, total: dto.items.length };
   }
 
   async getCollectedItems(userId: number, campaignId?: number) {
@@ -114,7 +138,7 @@ export class ExtensionService {
     const items = await this.prisma.extensionCollectedItem.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      take: 100,
+      take: 500,
     });
 
     return items.map((i) => ({
@@ -266,6 +290,25 @@ export class ExtensionService {
     }
 
     return { success: true };
+  }
+
+  /** Returns true when the keyword is new to the campaign. */
+  private async addCampaignKeyword(campaignId: bigint, keyword: string) {
+    const normalized = keyword.toLowerCase().replace(/\s+/g, ' ');
+    const existing = await this.prisma.campaignKeyword.findUnique({
+      where: { campaignId_normalized: { campaignId, normalized } },
+    });
+    if (existing) {
+      await this.prisma.campaignKeyword.update({
+        where: { id: existing.id },
+        data: { lastSeenAt: new Date() },
+      });
+      return false;
+    }
+    await this.prisma.campaignKeyword.create({
+      data: { campaignId, keyword, normalized, source: 'extension', isQualified: true },
+    });
+    return true;
   }
 
   private serializeDevice(d: any) {

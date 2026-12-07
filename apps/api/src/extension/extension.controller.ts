@@ -46,7 +46,7 @@ export class ExtensionController {
   @Post('items/sync')
   @ApiOperation({ summary: 'Sync collected items from extension' })
   syncItems(@Body() dto: SyncItemsDto, @Req() req: any) {
-    return this.extensionService.syncItems(req.user.sub, dto);
+    return this.extensionService.syncItems(req.user.sub, req.user.workspaceId, dto);
   }
 
   @Get('items')

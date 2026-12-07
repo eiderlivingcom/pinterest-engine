@@ -1,4 +1,5 @@
 import type { Message } from '../shared/messages';
+import { scanPage } from './scan';
 
 const PE_BUTTON_CLASS = 'pe-collect-btn';
 
@@ -322,6 +323,9 @@ function isOnPinCreationPage(): boolean {
 
 function initPublishingAssistant() {
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message.type === 'SCAN_PAGE') {
+      sendResponse({ items: scanPage(message.payload) });
+    }
     if (message.type === 'FILL_PIN_FORM' && message.payload) {
       currentPublishItem = message.payload;
       showPublishPanel(message.payload);

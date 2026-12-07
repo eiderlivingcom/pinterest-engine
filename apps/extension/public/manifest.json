@@ -10,7 +10,7 @@
   ],
   "host_permissions": [
     "https://*.pinterest.com/*",
-    "http://localhost:4000/*"
+    "https://weathered-hamlet.1wp.site/*"
   ],
   "background": {
     "service_worker": "background.js",

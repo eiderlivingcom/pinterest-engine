@@ -4,7 +4,7 @@ import {
   setState,
   getCollectedItems,
   clearCollectedItems,
-  addCollectedItem,
+  addCollectedItems,
   generateDeviceId,
 } from '../shared/storage';
 import type { Message, MessageResponse } from '../shared/messages';
@@ -30,6 +30,11 @@ async function handleMessage(message: Message): Promise<MessageResponse> {
         return await handleSetCampaign(message.payload);
       case 'COLLECT_ITEM':
         return await handleCollectItem(message.payload);
+      case 'COLLECT_ITEMS': {
+        const count = await addCollectedItems(message.payload);
+        updateBadge(count);
+        return { success: true, data: { count } };
+      }
       case 'SYNC_ITEMS':
         return await handleSyncItems();
       case 'GET_CAMPAIGNS':
@@ -89,12 +94,9 @@ async function handleCollectItem(payload: {
   data: Record<string, any>;
   pinterestUrl?: string;
 }): Promise<MessageResponse> {
-  const count = await addCollectedItem({
-    type: payload.type,
-    data: payload.data,
-    pinterestUrl: payload.pinterestUrl,
-    collectedAt: new Date().toISOString(),
-  });
+  const count = await addCollectedItems([
+    { ...payload, collectedAt: new Date().toISOString() },
+  ]);
 
   updateBadge(count);
   return { success: true, data: { count } };
@@ -108,11 +110,19 @@ async function handleSyncItems(): Promise<MessageResponse> {
   const items = await getCollectedItems();
   if (items.length === 0) return { success: true, data: { synced: 0 } };
 
-  const result = await api.post<{ synced: number }>('/extension/items/sync', {
-    deviceId: state.deviceId,
-    campaignId: state.activeCampaignId,
-    items,
-  });
+  if (!state.activeCampaignId) return { success: false, error: 'Choose a campaign first' };
+
+  // Sent in batches to stay under the server's request size limit.
+  const result = { synced: 0, keywords: 0 };
+  for (let i = 0; i < items.length; i += 40) {
+    const batch = await api.post<{ synced: number; keywords: number }>('/extension/items/sync', {
+      deviceId: state.deviceId,
+      campaignId: state.activeCampaignId,
+      items: items.slice(i, i + 40),
+    });
+    result.synced += batch.synced;
+    result.keywords += batch.keywords;
+  }
 
   await clearCollectedItems();
   updateBadge(0);

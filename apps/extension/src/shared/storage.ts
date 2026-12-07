@@ -5,6 +5,33 @@ export interface CollectedItem {
   collectedAt: string;
 }
 
+export interface ResearchFilters {
+  include: string;
+  exclude: string;
+  minBoardPins: number;
+  keywords: boolean;
+  pins: boolean;
+  boards: boolean;
+}
+
+export const DEFAULT_FILTERS: ResearchFilters = {
+  include: '',
+  exclude: '',
+  minBoardPins: 0,
+  keywords: true,
+  pins: true,
+  boards: true,
+};
+
+export async function getFilters(): Promise<ResearchFilters> {
+  const result = await chrome.storage.local.get('pe_filters');
+  return { ...DEFAULT_FILTERS, ...result.pe_filters };
+}
+
+export async function setFilters(filters: ResearchFilters): Promise<void> {
+  await chrome.storage.local.set({ pe_filters: filters });
+}
+
 export interface PublishQueueItem {
   id: number;
   pinId: number;
@@ -54,9 +81,18 @@ export async function getCollectedItems(): Promise<CollectedItem[]> {
   return result.pe_collected || [];
 }
 
-export async function addCollectedItem(item: CollectedItem): Promise<number> {
+function itemKey(item: CollectedItem): string {
+  return `${item.type}:${item.pinterestUrl || item.data.keyword}`;
+}
+
+export async function addCollectedItems(incoming: CollectedItem[]): Promise<number> {
   const items = await getCollectedItems();
-  items.push(item);
+  const seen = new Set(items.map(itemKey));
+  for (const item of incoming) {
+    if (seen.has(itemKey(item))) continue;
+    seen.add(itemKey(item));
+    items.push(item);
+  }
   await chrome.storage.local.set({ pe_collected: items });
   await setState({ collectedCount: items.length });
   return items.length;

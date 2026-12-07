@@ -1,4 +1,4 @@
-const API_URL = 'http://localhost:4000/api';
+const API_URL = 'https://weathered-hamlet.1wp.site/api';
 
 export async function getStoredToken(): Promise<string | null> {
   const result = await chrome.storage.local.get('pe_token');

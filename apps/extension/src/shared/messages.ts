@@ -4,6 +4,7 @@ export type MessageType =
   | 'GET_STATE'
   | 'SET_CAMPAIGN'
   | 'COLLECT_ITEM'
+  | 'COLLECT_ITEMS'
   | 'SYNC_ITEMS'
   | 'GET_CAMPAIGNS'
   | 'GET_PUBLISH_QUEUE'

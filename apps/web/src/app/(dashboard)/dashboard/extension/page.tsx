@@ -178,11 +178,20 @@ export default function ChromeExtensionPage() {
                       </span>
                     </td>
                     <td className="max-w-xs truncate px-4 py-2.5">
-                      {item.itemType === 'keyword'
-                        ? (item.rawData as any)?.keyword
-                        : item.itemType === 'pin'
-                          ? (item.rawData as any)?.title || (item.rawData as any)?.altText || 'Pin'
-                          : (item.rawData as any)?.name || 'Board'}
+                      {item.itemType === 'keyword' ? (
+                        item.rawData?.keyword
+                      ) : (
+                        <a
+                          href={item.pinterestUrl?.startsWith('https://') ? item.pinterestUrl : undefined}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="hover:underline"
+                        >
+                          {item.itemType === 'pin'
+                            ? item.rawData?.title || item.rawData?.altText || 'Pin'
+                            : `${item.rawData?.name || 'Board'}${item.rawData?.pinCount ? ` (${item.rawData.pinCount} pins)` : ''}`}
+                        </a>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 capitalize text-muted-foreground">{item.status}</td>
                     <td className="px-4 py-2.5 text-muted-foreground">

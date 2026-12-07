@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { sendMessage } from '../shared/messages';
+import { ResearchPanel } from './ResearchPanel';
 import type { ExtensionState, PublishQueueItem } from '../shared/storage';
 
 interface Campaign {
@@ -84,7 +85,7 @@ export function Popup() {
     const res = await sendMessage({ type: 'SYNC_ITEMS' });
     setSyncing(false);
     if (res.success) {
-      setSyncResult(`Synced ${res.data?.synced ?? 0} items`);
+      setSyncResult(`Saved ${res.data?.synced ?? 0} new items, ${res.data?.keywords ?? 0} keywords`);
       await loadState();
     } else {
       setSyncResult(res.error || 'Sync failed');
@@ -294,6 +295,8 @@ export function Popup() {
             )}
           </div>
 
+          <ResearchPanel disabled={!state.activeCampaignId} onCollected={loadState} />
+
           {/* Sync Button */}
           {state.collectedCount > 0 && (
             <div className="mt-4">
@@ -303,17 +306,14 @@ export function Popup() {
                 className="w-full rounded-md px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                 style={{ background: 'var(--pe-primary)' }}
               >
-                {syncing ? 'Syncing...' : `Sync ${state.collectedCount} Items`}
+                {syncing ? 'Syncing...' : `Save ${state.collectedCount} items to tool`}
               </button>
-              {syncResult && (
-                <p
-                  className="mt-1 text-center text-xs"
-                  style={{ color: 'var(--pe-text-secondary)' }}
-                >
-                  {syncResult}
-                </p>
-              )}
             </div>
+          )}
+          {syncResult && (
+            <p className="mt-1 text-center text-xs" style={{ color: 'var(--pe-text-secondary)' }}>
+              {syncResult}
+            </p>
           )}
 
           {/* Instructions */}
@@ -326,9 +326,9 @@ export function Popup() {
               className="mt-1 space-y-1 text-xs"
               style={{ color: 'var(--pe-text-secondary)' }}
             >
-              <li>Browse Pinterest as usual</li>
-              <li>Click the PE button on pins, boards, or search suggestions</li>
-              <li>Items are saved locally until you sync</li>
+              <li>Search a keyword on Pinterest, then press Research this page</li>
+              <li>Scroll and press it again for more; PE buttons save single items</li>
+              <li>Press Save to send everything to your campaign</li>
             </ul>
           </div>
         </>
