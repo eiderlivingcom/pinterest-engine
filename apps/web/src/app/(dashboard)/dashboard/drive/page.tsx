@@ -66,7 +66,7 @@ interface UploadStatus {
   images: { id: number; fileName: string; driveFileId: string | null; uploadStatus: string }[];
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
+const API_URL = '/api';
 const REDIRECT_URI = typeof window !== 'undefined' ? `${window.location.origin}/dashboard/drive` : '';
 
 const PURPOSE_LABELS: Record<string, string> = {
