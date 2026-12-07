@@ -7,11 +7,9 @@
   },
   "scripts": {
     "postinstall": "pnpm --filter @pe/db generate",
-    "build": "pnpm run build:api",
+    "build": "pnpm --filter @pe/db generate && pnpm --filter @pe/api build",
     "dev:api": "pnpm --filter @pe/api dev",
     "dev:web": "pnpm --filter @pe/web dev",
-    "build:api": "pnpm --filter @pe/db generate && pnpm --filter @pe/api build",
-    "build:web": "pnpm --filter @pe/web build",
     "start": "node apps/api/dist/main.js",
     "db:generate": "pnpm --filter @pe/db generate",
     "db:migrate": "pnpm --filter @pe/db migrate",
